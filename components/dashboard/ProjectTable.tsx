@@ -10,12 +10,13 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, Clock, ArrowUpRight } from "lucide-react";
+import { Clock, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import toast from "react-hot-toast";
+import { useSession } from "next-auth/react";
+import Swal from "sweetalert2";
 import { getTimeLeft, autoPriority } from "@/lib/utils/project";
-import { useProjects, useUpdateProjectStatus } from "@/hooks/useProjects";
+import { useProjects, useUpdateProjectStatus, type Project } from "@/hooks/useProjects";
 
 const statusStyles: Record<string, string> = {
   Pending: "bg-amber-500/10 text-amber-500 border-amber-500/20",
@@ -34,14 +35,67 @@ const priorityColors: Record<string, string> = {
 
 const statusFlow = ["Pending", "WIP", "Revision", "Delivered", "Completed"];
 
-export function ProjectTable({ refreshTrigger }: { refreshTrigger?: number }) {
-  const { data: allProjects = [], isLoading: loading } = useProjects();
-  const updateStatusMutation = useUpdateProjectStatus();
-  const projects = allProjects.slice(0, 6);
+const activeStatuses = ["Pending", "WIP", "Revision"];
 
-  const handleStatusChange = (projectId: string, newStatus: string) => {
-    updateStatusMutation.mutate({ projectId, status: newStatus });
+// Mirrors the server rule: admins, the creator and the assigned developer may change an order
+function canEdit(project: Project, user?: { id: string; name: string; role: string }) {
+  if (!user) return false;
+  if (user.role === "admin" || String(project.createdBy) === user.id) return true;
+  const developerId = project.developer?.id;
+  if (developerId) return String(developerId._id || developerId) === user.id;
+  return Boolean(project.developer?.name) && project.developer?.name === user.name;
+}
+
+function StatusBadge({ project, onAdvance }: { project: Project; onAdvance: ((project: Project, next: string) => void) | null }) {
+  const next = statusFlow[statusFlow.indexOf(project.orderStatus) + 1];
+  const badge = (
+    <Badge
+      variant="outline"
+      className={`${
+        statusStyles[project.orderStatus] || ""
+      } font-bold text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full`}
+    >
+      {project.orderStatus}
+    </Badge>
+  );
+  if (!onAdvance) return badge;
+  return (
+    <button
+      onClick={() => onAdvance(project, next)}
+      className="cursor-pointer text-left hover:opacity-80 transition-opacity"
+      title={`Move to ${next}`}
+    >
+      {badge}
+    </button>
+  );
+}
+
+export function ProjectTable() {
+  const { data: session } = useSession();
+  const { data: allProjects = [], isLoading: loading, isError } = useProjects();
+  const updateStatusMutation = useUpdateProjectStatus();
+  const projects = allProjects
+    .filter((p) => activeStatuses.includes(p.orderStatus))
+    .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime())
+    .slice(0, 6);
+  const emptyText = isError ? "Projects could not be loaded." : "No active projects right now.";
+
+  const advanceStatus = async (project: Project, next: string) => {
+    const result = await Swal.fire({
+      title: `Move to ${next}?`,
+      text: `${project.orderId} is now ${project.orderStatus}.`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: "#10b981",
+      cancelButtonColor: "#475569",
+      confirmButtonText: `Yes, move to ${next}`,
+      background: "#0B0F14",
+      color: "#fff",
+      customClass: { popup: "border border-white/10 rounded-2xl backdrop-blur-xl" },
+    });
+    if (result.isConfirmed) updateStatusMutation.mutate({ projectId: project._id, status: next });
   };
+  const advanceFor = (project: Project) => (canEdit(project, session?.user) ? advanceStatus : null);
 
   if (loading) {
     return (
@@ -99,14 +153,13 @@ export function ProjectTable({ refreshTrigger }: { refreshTrigger?: number }) {
                   colSpan={5}
                   className="text-center py-12 text-white/20"
                 >
-                  No active projects found.
+                  {emptyText}
                 </TableCell>
               </TableRow>
             ) : (
-              projects.map((project: any) => {
+              projects.map((project) => {
                 const timeLeft = getTimeLeft(project.deadline, project.orderStatus);
-                const s = project.orderStatus?.toLowerCase();
-                const priority = (s === "completed" || s === "delivered") ? "Green" : autoPriority(project.deadline);
+                const priority = autoPriority(project.deadline);
                 return (
                   <TableRow
                     key={project._id}
@@ -123,33 +176,7 @@ export function ProjectTable({ refreshTrigger }: { refreshTrigger?: number }) {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <button
-                        onClick={() => {
-                          const currentIndex = statusFlow.indexOf(
-                            project.orderStatus
-                          );
-                          if (
-                            currentIndex >= 0 &&
-                            currentIndex < statusFlow.length - 1
-                          ) {
-                            handleStatusChange(
-                              project._id,
-                              statusFlow[currentIndex + 1]
-                            );
-                          }
-                        }}
-                        className="cursor-pointer"
-                        title="Click to advance status"
-                      >
-                        <Badge
-                          variant="outline"
-                          className={`${
-                            statusStyles[project.orderStatus] || ""
-                          } font-bold text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full hover:opacity-80 transition-opacity`}
-                        >
-                          {project.orderStatus}
-                        </Badge>
-                      </button>
+                      <StatusBadge project={project} onAdvance={advanceFor(project)} />
                     </TableCell>
                     <TableCell>
                       <span className="font-mono font-bold text-emerald-500 text-sm">
@@ -190,13 +217,12 @@ export function ProjectTable({ refreshTrigger }: { refreshTrigger?: number }) {
         <div className="sm:hidden flex flex-col divide-y divide-white/[0.04]">
           {projects.length === 0 ? (
             <div className="text-center py-12 text-white/20 text-sm">
-              No active projects found.
+              {emptyText}
             </div>
           ) : (
-            projects.map((project: any) => {
+            projects.map((project) => {
               const timeLeft = getTimeLeft(project.deadline, project.orderStatus);
-              const s = project.orderStatus?.toLowerCase();
-              const priority = (s === "completed" || s === "delivered") ? "Green" : autoPriority(project.deadline);
+              const priority = autoPriority(project.deadline);
               
               return (
                 <div key={project._id} className="p-4 space-y-3 hover:bg-white/[0.02] transition-colors">
@@ -213,22 +239,7 @@ export function ProjectTable({ refreshTrigger }: { refreshTrigger?: number }) {
                   </div>
                   
                   <div className="flex items-center justify-between">
-                    <button
-                      onClick={() => {
-                        const currentIndex = statusFlow.indexOf(project.orderStatus);
-                        if (currentIndex >= 0 && currentIndex < statusFlow.length - 1) {
-                          handleStatusChange(project._id, statusFlow[currentIndex + 1]);
-                        }
-                      }}
-                      className="cursor-pointer text-left"
-                    >
-                      <Badge
-                        variant="outline"
-                        className={`${statusStyles[project.orderStatus] || ""} font-bold text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full hover:opacity-80`}
-                      >
-                        {project.orderStatus}
-                      </Badge>
-                    </button>
+                    <StatusBadge project={project} onAdvance={advanceFor(project)} />
 
                     <div className="flex items-center space-x-2 bg-white/[0.03] px-2 py-1 rounded-md border border-white/5">
                       <div className={`w-1.5 h-1.5 rounded-full ${priorityColors[priority]}`} />

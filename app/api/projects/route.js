@@ -50,7 +50,7 @@ export async function GET(req) {
     return ApiResponse.success(projects);
   } catch (error) {
     console.error("Projects GET Error:", error);
-    return ApiResponse.success([], "Could not fetch projects"); // Keeping compatibility with UI expecting array
+    return ApiResponse.error("Could not fetch projects");
   }
 }
 
@@ -75,6 +75,10 @@ export async function POST(req) {
       return ApiResponse.error(parsed.error.issues[0].message, 400);
     }
     
+    if (!body.allowDuplicate && (await projectService.orderIdExists(parsed.data.orderId))) {
+      return ApiResponse.error(`Order ${parsed.data.orderId} already exists`, 409);
+    }
+
     const isAdmin = session.user.role === "admin";
     const data = pickProjectFields(parsed.data, { isAdmin, isCreator: true });
     if (isAdmin) {

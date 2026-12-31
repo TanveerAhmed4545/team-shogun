@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function ProjectStatusChart() {
-  const { data: analytics, isLoading } = useAnalytics();
+  const { data: analytics, isLoading, isError } = useAnalytics();
   
   const data = analytics?.statusDistribution || [];
   const total = data.reduce((s: number, d: any) => s + d.value, 0);
@@ -70,7 +69,7 @@ export function ProjectStatusChart() {
           {/* Center Label */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="text-center">
-              <p className="text-2xl font-black text-white">{total}</p>
+              <p className="text-2xl font-black text-white">{isError && !analytics ? "–" : total}</p>
               <p className="text-[9px] text-white/20 font-black uppercase tracking-wider">
                 Total
               </p>

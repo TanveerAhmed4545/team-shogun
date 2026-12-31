@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from "recharts";
 
@@ -8,9 +7,10 @@ import { useAnalytics } from "@/hooks/useAnalytics";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function RevenueChart() {
-  const { data: analytics, isLoading } = useAnalytics();
+  const { data: analytics, isLoading, isError } = useAnalytics();
   
   const data = analytics?.monthlyRevenue || [];
+  const isEmpty = data.every((m) => !m.revenue);
 
   if (isLoading) {
     return (
@@ -33,19 +33,21 @@ export function RevenueChart() {
     <Card className="glass-card col-span-4">
       <CardHeader>
         <CardTitle className="text-xl font-bold">Revenue Growth</CardTitle>
+        <p className="text-xs font-medium text-white/40">Finished orders by delivery month, last 12 months</p>
       </CardHeader>
       <CardContent>
         <div className="h-[350px] w-full">
+          {isEmpty ? (
+            <p className="flex h-full items-center justify-center text-center text-sm font-medium text-white/40">
+              {isError ? "The chart could not be loaded." : "No finished orders in the last 12 months."}
+            </p>
+          ) : (
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.3} />
                   <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="colorProfit" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--chart-4)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="var(--chart-4)" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.5} />
@@ -61,7 +63,7 @@ export function RevenueChart() {
                 fontSize={12} 
                 tickLine={false} 
                 axisLine={false} 
-                tickFormatter={(value) => `$${value}`}
+                tickFormatter={(value) => `$${value.toLocaleString()}`}
               />
               <Tooltip 
                 contentStyle={{ 
@@ -71,6 +73,7 @@ export function RevenueChart() {
                   color: "var(--foreground)"
                 }}
                 itemStyle={{ color: "var(--foreground)" }}
+                formatter={(value) => [`$${Number(value).toLocaleString()}`, "Revenue"]}
               />
               <Area
                 type="monotone"
@@ -80,16 +83,9 @@ export function RevenueChart() {
                 fillOpacity={1}
                 fill="url(#colorRevenue)"
               />
-              <Area
-                type="monotone"
-                dataKey="profit"
-                stroke="var(--chart-4)"
-                strokeWidth={2}
-                fillOpacity={1}
-                fill="url(#colorProfit)"
-              />
             </AreaChart>
           </ResponsiveContainer>
+          )}
         </div>
       </CardContent>
     </Card>

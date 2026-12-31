@@ -20,6 +20,7 @@ import { useSidebar } from "./DashboardSidebar";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import Image from "next/image";
 import { useNotifications } from "@/hooks/useNotifications";
+import { useSocket } from "@/components/providers/SocketProvider";
 
 export function DashboardHeader() {
   const { data: session, update } = useSession();
@@ -29,6 +30,7 @@ export function DashboardHeader() {
     if ((session?.user as any)?.status === "deleted") signOut({ callbackUrl: "/login" });
   }, [session]);
   const { setMobileOpen } = useSidebar();
+  const { isConnected } = useSocket();
   const { notifications, unreadCount, markAsRead } = useNotifications();
 
   const [hasSynced, setHasSynced] = useState(false);
@@ -111,10 +113,13 @@ export function DashboardHeader() {
         {/* Right side: status + bell + profile */}
         <div className="flex items-center gap-1.5 sm:gap-2 md:gap-4 shrink-0">
           {/* Live indicator — desktop only */}
-          <div className="hidden lg:flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-500/[0.08] border border-emerald-500/15">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-            <span className="text-[9px] font-black text-emerald-500 uppercase tracking-[0.2em]">
-              Live
+          <div
+            title={isConnected ? "Changes appear by themselves" : "Refresh the page to see the latest changes"}
+            className={`hidden lg:flex items-center space-x-2 px-3 py-1.5 rounded-full border ${isConnected ? "bg-emerald-500/[0.08] border-emerald-500/15 text-emerald-500" : "bg-accent/5 border-border/10 text-muted-foreground"}`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full bg-current ${isConnected ? "animate-ping" : ""}`} />
+            <span className="text-[9px] font-black uppercase tracking-[0.2em]">
+              {isConnected ? "Live" : "Not live"}
             </span>
           </div>
 

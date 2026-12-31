@@ -27,6 +27,7 @@ export function ProjectModal({ onSuccess }: { onSuccess?: () => void }) {
   const isAdmin = session?.user?.role === "admin";
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [duplicate, setDuplicate] = useState("");
   const [developers, setDevelopers] = useState<any[]>([]);
   const [formData, setFormData] = useState({
     orderId: "",
@@ -90,11 +91,13 @@ export function ProjectModal({ onSuccess }: { onSuccess?: () => void }) {
           priority: formData.priority,
           clientName: formData.clientName,
           profileName: formData.profileName,
+          allowDuplicate: Boolean(duplicate),
         }),
       });
 
       if (res.ok) {
         toast.success("Project created!");
+        setDuplicate("");
         setOpen(false);
         setFormData({
           orderId: "",
@@ -114,7 +117,9 @@ export function ProjectModal({ onSuccess }: { onSuccess?: () => void }) {
         });
         if (onSuccess) onSuccess();
       } else {
-        toast.error("Failed to create project");
+        const { message } = await res.json().catch(() => ({ message: "" }));
+        if (res.status === 409) setDuplicate(message);
+        else toast.error(message || "Failed to create project");
       }
     } catch (error) {
       toast.error("Network error");
@@ -124,7 +129,7 @@ export function ProjectModal({ onSuccess }: { onSuccess?: () => void }) {
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => { setOpen(next); setDuplicate(""); }}>
       <DialogTrigger
         render={
           <button className="px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-black shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center space-x-2 w-full sm:w-auto justify-center">
@@ -153,9 +158,10 @@ export function ProjectModal({ onSuccess }: { onSuccess?: () => void }) {
                 placeholder="e.g. FO21BAFB08386"
                 className="bg-accent/5 border-border/10 focus:border-primary/40 rounded-xl"
                 value={formData.orderId}
-                onChange={(e) =>
-                  setFormData({ ...formData, orderId: e.target.value })
-                }
+                onChange={(e) => {
+                  setFormData({ ...formData, orderId: e.target.value });
+                  setDuplicate("");
+                }}
                 required
               />
             </div>
@@ -400,6 +406,12 @@ export function ProjectModal({ onSuccess }: { onSuccess?: () => void }) {
             />
           </div>
 
+          {duplicate && (
+            <p role="alert" className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-500">
+              {duplicate}. Check the order number, or press the button again to save it anyway.
+            </p>
+          )}
+
           <Button
             type="submit"
             className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black h-12 rounded-xl shadow-xl shadow-emerald-500/10 transition-all"
@@ -408,7 +420,7 @@ export function ProjectModal({ onSuccess }: { onSuccess?: () => void }) {
             {loading ? (
               <Loader2 className="w-5 h-5 animate-spin" />
             ) : (
-              "Initiate Project"
+              duplicate ? "Create anyway" : "Initiate Project"
             )}
           </Button>
         </form>

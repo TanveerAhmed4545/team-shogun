@@ -6,12 +6,15 @@ import { useSocket } from "@/components/providers/SocketProvider";
 export interface AnalyticsData {
   revenue: number;
   activeOrders: number;
+  overdueOrders: number;
+  completedCount: number;
+  cancelledCount: number;
   totalProjects: number;
   totalMembers: number;
   completionRate: number;
   cancelledRate: number;
   statusDistribution: any[];
-  monthlyRevenue: any[];
+  monthlyRevenue: { month: string; revenue: number }[];
 }
 
 export function useAnalytics() {
@@ -40,10 +43,14 @@ export function useAnalytics() {
     queryKey: queryKeys.analytics.all,
     queryFn: async () => {
       const res = await fetch("/api/analytics");
+      if (!res.ok) throw new Error("Failed to fetch analytics");
       const data = await res.json();
       return {
         revenue: data.revenue || 0,
         activeOrders: data.activeOrders || 0,
+        overdueOrders: data.overdueOrders || 0,
+        completedCount: data.completedCount || 0,
+        cancelledCount: data.cancelledCount || 0,
         totalProjects: data.totalProjects || 0,
         totalMembers: data.totalMembers || 0,
         completionRate: data.completionRate || 0,

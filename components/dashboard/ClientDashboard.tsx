@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useSession } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queries/keys";
 import { ExportButton } from "@/components/dashboard/ExportButton";
@@ -13,8 +14,6 @@ import {
   Briefcase,
   CheckCircle2,
   XCircle,
-  ArrowUpIcon,
-  ArrowDownIcon
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ProjectModal } from "@/components/dashboard/ProjectModal";
@@ -39,16 +38,12 @@ const ProjectStatusChart = dynamic(
 
 export function ClientDashboard() {
   const queryClient = useQueryClient();
-  const { data: statsData, isLoading: loading } = useAnalytics();
+  const { data: session } = useSession();
+  const firstName = session?.user?.name?.trim().split(/\s+/)[0];
+  const { data: statsData, isError, refetch } = useAnalytics();
 
-  const stats = statsData || {
-    revenue: 0,
-    activeOrders: 0,
-    totalProjects: 0,
-    totalMembers: 0,
-    completionRate: 0,
-    cancelledRate: 0,
-  };
+  const [lastMonth, thisMonth] = statsData?.monthlyRevenue.slice(-2).map((m) => m.revenue) ?? [0, 0];
+  const orders = (n: number) => `${n} ${n === 1 ? "order" : "orders"}`;
 
   const handleProjectCreated = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
@@ -64,7 +59,7 @@ export function ClientDashboard() {
             Command Center
           </Badge>
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.04em] text-white">
-            Welcome back, <span className="text-emerald-500">Shogun.</span>
+            Welcome back{firstName && <>, <span className="text-emerald-500">{firstName}</span></>}.
           </h1>
           <p className="text-white/40 mt-3 text-sm sm:text-base font-medium">
             Real-time performance orchestration for your agency operations.
@@ -77,6 +72,15 @@ export function ClientDashboard() {
           </div>
         </div>
       </div>
+
+      {isError && !statsData && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/20 bg-rose-500/10 px-5 py-4">
+          <p className="text-sm font-bold text-rose-400">The numbers could not be loaded.</p>
+          <button onClick={() => refetch()} className="rounded-lg bg-rose-500/20 px-4 py-2 text-xs font-bold text-rose-400 hover:bg-rose-500/30">
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* Premium Glassmorphic KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-6 mb-4">
@@ -100,11 +104,13 @@ export function ClientDashboard() {
             
             <div className="mt-6">
               <h2 className="text-5xl sm:text-6xl lg:text-[5rem] leading-none font-black tracking-tighter text-white tabular-nums drop-shadow-sm">
-                <NumberTicker value={stats.revenue} prefix="$" />
+                {statsData ? <NumberTicker value={statsData.revenue} prefix="$" /> : "–"}
               </h2>
-              <div className="flex items-center gap-2 text-emerald-400 text-sm font-bold mt-4 bg-emerald-500/10 w-fit px-3 py-1.5 rounded-full border border-emerald-500/20">
-                <ArrowUpIcon className="w-4 h-4" /> 12.5% vs last month
-              </div>
+              {statsData && (
+                <div className="text-emerald-400 text-sm font-bold mt-4 bg-emerald-500/10 w-fit px-3 py-1.5 rounded-full border border-emerald-500/20">
+                  ${thisMonth.toLocaleString()} this month · ${lastMonth.toLocaleString()} last month
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -120,11 +126,13 @@ export function ClientDashboard() {
               Active Orders
             </span>
             <div className="text-4xl font-black tracking-tighter text-white tabular-nums">
-              <NumberTicker value={stats.activeOrders} />
+              {statsData ? <NumberTicker value={statsData.activeOrders} /> : "–"}
             </div>
-            <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold mt-3">
-              <ArrowUpIcon className="w-3.5 h-3.5" /> 8 in pipeline
-            </div>
+            {statsData && (
+              <p className={`text-xs font-bold mt-3 ${statsData.overdueOrders ? "text-rose-400" : "text-emerald-400"}`}>
+                {statsData.overdueOrders ? `${statsData.overdueOrders} overdue` : "None overdue"}
+              </p>
+            )}
           </div>
         </div>
 
@@ -139,11 +147,13 @@ export function ClientDashboard() {
               Success Rate
             </span>
             <div className="text-4xl font-black tracking-tighter text-white tabular-nums">
-              <NumberTicker value={stats.completionRate} suffix="%" decimalPlaces={1} />
+              {statsData ? <NumberTicker value={statsData.completionRate} suffix="%" decimalPlaces={statsData.completionRate % 1 ? 1 : 0} /> : "–"}
             </div>
-            <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold mt-3">
-              <ArrowUpIcon className="w-3.5 h-3.5" /> 2.1% target
-            </div>
+            {statsData && (
+              <p className="text-emerald-400 text-xs font-bold mt-3">
+                {statsData.completedCount} of {orders(statsData.totalProjects)} finished
+              </p>
+            )}
           </div>
         </div>
 
@@ -158,11 +168,13 @@ export function ClientDashboard() {
               Cancelled
             </span>
             <div className="text-4xl font-black tracking-tighter text-white tabular-nums">
-              <NumberTicker value={stats.cancelledRate} suffix="%" decimalPlaces={1} />
+              {statsData ? <NumberTicker value={statsData.cancelledRate} suffix="%" decimalPlaces={statsData.cancelledRate % 1 ? 1 : 0} /> : "–"}
             </div>
-            <div className="flex items-center gap-1.5 text-rose-400 text-xs font-bold mt-3">
-              <ArrowDownIcon className="w-3.5 h-3.5" /> 0.5% rate
-            </div>
+            {statsData && (
+              <p className="text-rose-400 text-xs font-bold mt-3">
+                {statsData.cancelledCount} of {orders(statsData.totalProjects)}
+              </p>
+            )}
           </div>
         </div>
 

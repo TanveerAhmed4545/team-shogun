@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Activity, Package, DollarSign, Users, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,7 +38,7 @@ export function RecentActivity() {
   const queryClient = useQueryClient();
   const { socket, isConnected } = useSocket();
 
-  const { data: activities = [], isLoading } = useQuery<any[]>({
+  const { data: activities = [], isLoading, isError } = useQuery<any[]>({
     queryKey: ["activities"],
     queryFn: async () => {
       const res = await fetch("/api/activities");
@@ -101,6 +101,11 @@ export function RecentActivity() {
       </CardHeader>
       <CardContent>
         <div className="space-y-3">
+          {activities.length === 0 && (
+            <p className="py-6 text-center text-sm font-medium text-white/40">
+              {isError ? "Activity could not be loaded." : "No activity yet."}
+            </p>
+          )}
           {activities.map((activity) => {
             const Icon = actionIcons[activity.type] || Activity;
             const colorClass = actionColors[activity.type] || actionColors.system;

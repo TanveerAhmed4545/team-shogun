@@ -17,6 +17,6 @@ export async function GET(req) {
     return ApiResponse.success({ activities });
   } catch (error) {
     console.error("Activities GET Error:", error);
-    return ApiResponse.success({ activities: [] }, "Could not fetch activities");
+    return ApiResponse.error("Could not fetch activities");
   }
 }

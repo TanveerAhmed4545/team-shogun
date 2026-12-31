@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import dbConnect from "@/lib/db";
 import Project from "@/models/Project";
 import User from "@/models/User";
-import Transaction from "@/models/Transaction";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 
@@ -15,14 +14,17 @@ export async function GET(req) {
 
     const db = await dbConnect();
 
-    // If no database, return demo data
     if (!db) {
-      return NextResponse.json({ totalProjects: 0, activeOrders: 0, revenue: 0, totalMembers: 0, completionRate: 0, cancelledRate: 0, statusDistribution: [], monthlyRevenue: [] }, { status: 200 });
+      return NextResponse.json({ message: "Database not connected" }, { status: 503 });
     }
 
     const totalProjects = await Project.countDocuments();
     const activeOrders = await Project.countDocuments({
       orderStatus: { $in: ["Pending", "WIP", "Revision"] },
+    });
+    const overdueOrders = await Project.countDocuments({
+      orderStatus: { $in: ["Pending", "WIP", "Revision"] },
+      deadline: { $lt: new Date() },
     });
     const completedCount = await Project.countDocuments({
       orderStatus: { $in: ["Delivered", "Completed"] },
@@ -71,70 +73,54 @@ export async function GET(req) {
       color: statusColors[s._id] || "#6B7280",
     }));
 
-    // Calculate monthly revenue from transactions
-    const currentYear = new Date().getFullYear();
-    const monthlyData = await Transaction.aggregate([
+    // Revenue per month for the last 12 months, from finished orders.
+    // An order counts in the month it was delivered; without a usable delivery date, when it was last updated.
+    const now = new Date();
+    const firstMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+    const monthlyData = await Project.aggregate([
+      { $match: { orderStatus: { $in: ["Delivered", "Completed"] } } },
       {
-        $match: {
-          createdAt: {
-            $gte: new Date(`${currentYear}-01-01`),
-            $lte: new Date(`${currentYear}-12-31`),
+        $project: {
+          value: 1,
+          earnedAt: {
+            $cond: [
+              { $and: [{ $eq: [{ $type: "$deliveryDate" }, "date"] }, { $lte: ["$deliveryDate", now] }] },
+              "$deliveryDate",
+              "$updatedAt",
+            ],
           },
         },
       },
-      {
-        $group: {
-          _id: { $month: "$createdAt" },
-          revenue: {
-            $sum: {
-              $cond: [{ $eq: ["$type", "income"] }, "$amount", 0],
-            },
-          },
-          expenses: {
-            $sum: {
-              $cond: [
-                { $in: ["$type", ["payout", "expense", "refund"]] },
-                "$amount",
-                0,
-              ],
-            },
-          },
-        },
-      },
-      { $sort: { _id: 1 } },
+      { $match: { earnedAt: { $gte: firstMonth } } },
+      { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$earnedAt" } }, revenue: { $sum: "$value" } } },
     ]);
-
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const monthlyRevenue = months.map((month, index) => {
-      const data = monthlyData.find((d) => d._id === index + 1);
-      const rev = data ? data.revenue : 0;
-      const exp = data ? data.expenses : 0;
+    const revenueByMonth = new Map(monthlyData.map((m) => [m._id, m.revenue]));
+    const monthlyRevenue = Array.from({ length: 12 }, (_, i) => {
+      const date = new Date(Date.UTC(firstMonth.getUTCFullYear(), firstMonth.getUTCMonth() + i, 1));
       return {
-        month,
-        revenue: rev,
-        profit: rev - exp,
+        month: date.toLocaleString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" }),
+        revenue: revenueByMonth.get(date.toISOString().slice(0, 7)) || 0,
       };
     });
-    
-    // Show only up to the current month to make the chart look nice
-    const currentMonth = new Date().getMonth();
-    const finalMonthlyRevenue = monthlyRevenue.slice(Math.max(0, currentMonth - 6), currentMonth + 1);
 
     return NextResponse.json(
       {
         totalProjects,
         activeOrders,
+        overdueOrders,
+        completedCount,
+        cancelledCount,
         revenue,
         totalMembers,
         completionRate,
         cancelledRate,
         statusDistribution,
-        monthlyRevenue: finalMonthlyRevenue,
+        monthlyRevenue,
       },
       { status: 200 }
     );
   } catch (error) {
     console.error("Analytics API Error:", error);
-    return NextResponse.json({ totalProjects: 0, activeOrders: 0, revenue: 0, totalMembers: 0, completionRate: 0, cancelledRate: 0, statusDistribution: [], monthlyRevenue: [] }, { status: 200 });
+    return NextResponse.json({ message: "Could not load the numbers" }, { status: 500 });
   }
 }

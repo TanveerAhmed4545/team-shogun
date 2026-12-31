@@ -1,63 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Image from "next/image";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Trophy, TrendingUp, Medal } from "lucide-react";
+import { Trophy } from "lucide-react";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { queryKeys } from "@/lib/queries/keys";
-import { useSocket } from "@/components/providers/SocketProvider";
+import { useTeamPerformance } from "@/hooks/useTeamPerformance";
 
-interface LeaderEntry {
+interface Performer {
   _id: string;
   name: string;
-  performance_score: number;
-  total_earnings: number;
-  projects_completed: number;
   avatar?: string;
+  delivered: number;
+  completedCount: number;
 }
 
 export function LeaderboardWidget() {
-  const queryClient = useQueryClient();
-
-  const { data: leaders = [], isLoading } = useQuery<LeaderEntry[]>({
-    queryKey: queryKeys.performance.list(),
-    queryFn: async () => {
-      const res = await fetch("/api/analytics/team-performance");
-      const json = await res.json();
-      if (!json.success) throw new Error("Failed to fetch");
-      
-      return json.data.performance
-        .slice(0, 5)
-        .map((m: any) => ({
-          _id: m._id,
-          name: m.name,
-          avatar: m.avatar,
-          performance_score: Math.round(m.efficiencyScore || m.totalActive / 10),
-          total_earnings: m.delivered,
-          projects_completed: m.completedCount
-        }));
-    },
-    staleTime: 0,
-  });
-
-  const { socket, isConnected } = useSocket();
-
-  // Real-time synchronization [rt-sync-effect]
-  useEffect(() => {
-    if (!socket || !isConnected) return;
-
-    const handleProjectUpdated = () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.performance.list() });
-    };
-
-    socket.on("project-updated", handleProjectUpdated);
-
-    return () => {
-      socket.off("project-updated", handleProjectUpdated);
-    };
-  }, [queryClient, socket, isConnected]);
+  const { data, isLoading, isError } = useTeamPerformance();
+  const leaders = ((data as Performer[] | undefined) ?? []).filter((m) => m.completedCount > 0).slice(0, 5);
 
   const medalColors = [
     "from-amber-400 to-amber-600",
@@ -76,8 +35,10 @@ export function LeaderboardWidget() {
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        {!Array.isArray(leaders) || leaders.length === 0 ? (
-          <p className="text-white/20 text-sm font-medium text-center py-6">No data yet</p>
+        {leaders.length === 0 ? (
+          <p className="text-white/20 text-sm font-medium text-center py-6">
+            {isLoading ? "Loading..." : isError ? "Could not be loaded." : "No finished orders yet."}
+          </p>
         ) : (
           leaders.map((member, index) => (
             <div
@@ -87,9 +48,9 @@ export function LeaderboardWidget() {
               {/* Rank / Avatar */}
               <div className="shrink-0 relative">
                 {member.avatar ? (
-                  <div className="relative w-8 h-8 rounded-lg overflow-hidden shadow-lg border border-white/10">
-                    <Image src={member.avatar} alt={member.name} fill className="object-cover" />
-                    <div className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold text-white shadow-sm ${index < 3 ? 'bg-gradient-to-br ' + medalColors[index] : 'bg-slate-700'}`}>
+                  <div className="relative w-8 h-8 rounded-lg shadow-lg">
+                    <Image src={member.avatar} alt={member.name} fill sizes="32px" className="rounded-lg object-cover" />
+                    <div className={`absolute -bottom-1.5 -right-1.5 w-4 h-4 ring-2 ring-card rounded-full flex items-center justify-center text-[9px] font-bold text-white shadow-sm ${index < 3 ? 'bg-gradient-to-br ' + medalColors[index] : 'bg-slate-700'}`}>
                       {index + 1}
                     </div>
                   </div>
@@ -112,14 +73,14 @@ export function LeaderboardWidget() {
                   {member.name}
                 </p>
                 <p className="text-[10px] text-white/20 font-bold">
-                  {member.projects_completed || 0} projects
+                  {member.completedCount} finished {member.completedCount === 1 ? "order" : "orders"}
                 </p>
               </div>
 
               {/* Score */}
               <div className="text-right shrink-0">
-                <p className="text-sm font-black text-emerald-500">{member.performance_score || 0}</p>
-                <p className="text-[9px] text-white/15 font-bold uppercase tracking-wider">pts</p>
+                <p className="text-sm font-black text-emerald-500">${member.delivered.toLocaleString()}</p>
+                <p className="text-[9px] text-white/15 font-bold uppercase tracking-wider">delivered</p>
               </div>
             </div>
           ))

@@ -54,6 +54,9 @@ export function useUpdateProjectStatus() {
     onSuccess: () => {
       toast.success("Status updated");
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.performance.all });
+      queryClient.invalidateQueries({ queryKey: ["activities"] });
     },
     onError: (err, variables, context: any) => {
       if (context?.previousProjects) {

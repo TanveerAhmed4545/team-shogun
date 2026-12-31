@@ -30,7 +30,7 @@ export function ExportButton() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const exportData = async (type: 'projects' | 'revenue' | 'all', format: 'csv' | 'json') => {
+  const exportData = async (type: 'projects' | 'analytics', format: 'csv' | 'json') => {
     setIsExporting(true);
     setIsOpen(false);
 
@@ -45,23 +45,25 @@ export function ExportButton() {
     });
 
     try {
-      // Simulate real processing time for "professional" feel
-      await new Promise(resolve => setTimeout(resolve, 1500));
-
-      const endpoint = type === 'projects' ? '/api/projects' : '/api/projects'; // In a real app, these would be different
-      const res = await fetch(endpoint);
-      const json = await res.json();
-      
-      if (!json.success) throw new Error("Failed to fetch data");
-      
-      const data = json.data;
+      const load = async (url: string) => {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Failed to fetch ${url}`);
+        return res.json();
+      };
+      const projects: any[] = (await load("/api/projects")).data;
+      if (format === "csv" && projects.length === 0) {
+        toast.dismiss(loadingToast);
+        toast.error("There are no projects to export");
+        return;
+      }
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
       const filename = `shogun_${type}_${timestamp}`;
       
       if (format === 'csv') {
-        downloadCSV(data, `${filename}.csv`);
+        downloadCSV(projects, `${filename}.csv`);
       } else {
-        downloadJSON(data, `${filename}.json`);
+        const [summary, team] = await Promise.all([load("/api/analytics"), load("/api/analytics/team-performance")]);
+        downloadJSON({ exportedAt: new Date().toISOString(), summary, team: team.data, projects }, `${filename}.json`);
       }
       
       toast.dismiss(loadingToast);
@@ -88,29 +90,34 @@ export function ExportButton() {
     }
   };
 
-  const downloadCSV = (data: any[], filename: string) => {
-    if (!data || data.length === 0) {
-      toast.error("No data available to export");
-      return;
-    }
-    
-    // Filter out complex objects for simple CSV
-    const keys = Object.keys(data[0]).filter(k => 
-      typeof data[0][k] !== 'object' || data[0][k] === null || Array.isArray(data[0][k])
-    );
-    
-    const headers = keys.join(",");
-    const rows = data.map(obj => 
-      keys.map(k => {
-        const val = obj[k];
-        if (val === null || val === undefined) return '""';
-        if (typeof val === 'string') return `"${val.replace(/"/g, '""')}"`;
-        return `"${val}"`;
-      }).join(",")
-    ).join("\n");
-    
+  const downloadCSV = (projects: any[], filename: string) => {
+    const day = (value?: string) => value?.slice(0, 10);
+    const columns: [string, (p: any) => unknown][] = [
+      ["Order ID", (p) => p.orderId],
+      ["Client", (p) => p.clientName],
+      ["Profile", (p) => p.profileName],
+      ["Status", (p) => p.orderStatus],
+      ["Value", (p) => p.value],
+      ["Currency", (p) => p.currency],
+      ["Developer", (p) => p.developer?.name],
+      ["Order start", (p) => day(p.orderStart)],
+      ["Deadline", (p) => day(p.deadline)],
+      ["Delivered", (p) => day(p.deliveryDate)],
+      ["Stars", (p) => p.star],
+      ["Order sheet", (p) => p.orderSheet],
+      ["Remarks", (p) => p.remarks],
+    ];
+    const cell = (value: unknown) => {
+      let text = String(value ?? "");
+      // Stops spreadsheet programs from running text typed by users as a formula
+      if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const headers = columns.map(([name]) => cell(name)).join(",");
+    const rows = projects.map((p) => columns.map(([, get]) => cell(get(p))).join(",")).join("\n");
+
     const csvContent = `${headers}\n${rows}`;
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
@@ -120,7 +127,7 @@ export function ExportButton() {
     document.body.removeChild(link);
   };
 
-  const downloadJSON = (data: any[], filename: string) => {
+  const downloadJSON = (data: object, filename: string) => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -180,7 +187,7 @@ export function ExportButton() {
               </button>
 
               <button
-                onClick={() => exportData('all', 'json')}
+                onClick={() => exportData('analytics', 'json')}
                 className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-white/[0.05] transition-all text-left group"
               >
                 <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 group-hover:bg-blue-500 group-hover:text-black transition-all duration-300">
@@ -188,7 +195,7 @@ export function ExportButton() {
                 </div>
                 <div>
                   <div className="text-xs font-bold text-white group-hover:text-blue-400 transition-colors">Full Analytics</div>
-                  <div className="text-[10px] text-white/40 font-medium italic">Raw Data (.json)</div>
+                  <div className="text-[10px] text-white/40 font-medium italic">Numbers, team and projects (.json)</div>
                 </div>
               </button>
 
@@ -202,7 +209,7 @@ export function ExportButton() {
                   <FileText className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-white/60 text-emerald-500/0">Financial Report</div>
+                  <div className="text-xs font-bold text-white/60">Financial Report</div>
                   <div className="inline-flex items-center gap-1.5 bg-rose-500/10 text-rose-500 px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider">
                     Coming Soon
                   </div>
@@ -210,11 +217,6 @@ export function ExportButton() {
               </button>
             </div>
 
-            <div className="mt-2 p-2 bg-white/[0.02] rounded-xl border border-white/[0.05]">
-              <p className="text-[9px] text-center text-white/20 font-medium">
-                All exports are encrypted and secured.
-              </p>
-            </div>
           </motion.div>
         )}
       </AnimatePresence>

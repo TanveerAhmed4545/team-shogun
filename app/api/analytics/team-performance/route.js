@@ -118,7 +118,8 @@ export async function GET() {
           }
         }
       },
-      { $sort: { totalActive: -1 } }
+      // Ranked by the value of finished orders
+      { $sort: { delivered: -1, totalActive: -1, name: 1 } }
     ]);
 
     const performanceData = users;

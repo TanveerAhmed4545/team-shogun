@@ -9,6 +9,7 @@ import { checkRateLimit } from "@/lib/utils/rate-limit";
 import mongoose from "mongoose";
 import access from "@/lib/access.cjs";
 import { pickProjectFields } from "@/lib/permissions";
+import { projectService } from "@/lib/services/project.service";
 import { isSafeLink } from "@/lib/utils/safe-content";
 import { z } from "zod";
 
@@ -93,6 +94,16 @@ export async function PUT(req, { params }) {
     const parsed = updateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ message: parsed.error.issues[0].message }, { status: 400 });
+    }
+
+    const newOrderId = parsed.data.orderId;
+    if (
+      newOrderId !== undefined &&
+      newOrderId !== existingProject.orderId &&
+      !body.allowDuplicate &&
+      (await projectService.orderIdExists(newOrderId, id))
+    ) {
+      return NextResponse.json({ message: `Order ${newOrderId} already exists` }, { status: 409 });
     }
 
     const data = pickProjectFields(parsed.data, { isAdmin, isCreator });

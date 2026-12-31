@@ -39,6 +39,7 @@ export function EditProjectModal({
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "admin";
   const [loading, setLoading] = useState(false);
+  const [duplicate, setDuplicate] = useState("");
   const [activeTab, setActiveTab] = useState<"details" | "chat">("details");
   const [developers, setDevelopers] = useState<any[]>([]);
   const [formData, setFormData] = useState({
@@ -62,6 +63,7 @@ export function EditProjectModal({
   // Load project data when modal opens
   useEffect(() => {
     if (project && open) {
+      setDuplicate("");
       setFormData({
         orderId: project.orderId || "",
         value: String(project.value || ""),
@@ -135,6 +137,7 @@ export function EditProjectModal({
           clientName: formData.clientName,
           profileName: formData.profileName,
           star: formData.star,
+          allowDuplicate: Boolean(duplicate),
         }),
       });
 
@@ -143,7 +146,9 @@ export function EditProjectModal({
         onOpenChange(false);
         onSuccess();
       } else {
-        toast.error("Failed to update project");
+        const { message } = await res.json().catch(() => ({ message: "" }));
+        if (res.status === 409) setDuplicate(message);
+        else toast.error(message || "Failed to update project");
       }
     } catch {
       toast.error("Network error");
@@ -211,9 +216,10 @@ export function EditProjectModal({
                 placeholder="e.g. FO21BAFB08386"
                 className="bg-white/[0.03] border-white/[0.06] focus:border-emerald-500/40 rounded-xl"
                 value={formData.orderId}
-                onChange={(e) =>
-                  setFormData({ ...formData, orderId: e.target.value })
-                }
+                onChange={(e) => {
+                  setFormData({ ...formData, orderId: e.target.value });
+                  setDuplicate("");
+                }}
                 required
               />
             </div>
@@ -489,6 +495,12 @@ export function EditProjectModal({
             />
           </div>
 
+            {duplicate && (
+              <p role="alert" className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-500">
+                {duplicate}. Check the order number, or press the button again to save it anyway.
+              </p>
+            )}
+
             <div className="flex gap-3">
               {(isAdmin || (project?.createdBy && session?.user?.id === project.createdBy.toString())) && (
                 <button
@@ -543,7 +555,7 @@ export function EditProjectModal({
                 {loading ? (
                   <Loader2 className="w-5 h-5 animate-spin" />
                 ) : (
-                  "Update Project"
+                  duplicate ? "Save anyway" : "Update Project"
                 )}
               </Button>
             </div>
