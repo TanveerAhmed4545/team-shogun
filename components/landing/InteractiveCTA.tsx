@@ -4,7 +4,7 @@ import MagneticButton from "@/components/landing/MagneticButton";
 
 export default function InteractiveCTA() {
   return (
-    <section data-gsap="cta-section" id="contact" className="py-24 sm:py-32 relative overflow-hidden">
+    <section data-gsap="cta-section" id="contact" className="py-20 sm:py-28 relative overflow-hidden">
       <div className="absolute inset-0 pointer-events-none -z-10">
         <div className="animate-aurora absolute bottom-[-20%] left-1/2 -translate-x-1/2 w-[90%] h-[500px] bg-gradient-to-t from-emerald-500/[0.06] via-cyan-500/[0.02] to-transparent blur-[120px] rounded-full" />
       </div>
@@ -29,7 +29,7 @@ export default function InteractiveCTA() {
                 href="https://calendly.com"
                 target="_blank"
                 rel="noreferrer"
-                className="px-8 py-4 rounded-2xl text-xs font-black uppercase tracking-wider text-white hover:text-emerald-400 hover:bg-white/[0.02] border border-white/10 transition-all duration-200 inline-flex items-center justify-center"
+                className="btn-shimmer px-10 py-5 rounded-full text-xs font-black uppercase tracking-[0.15em] bg-emerald-400 hover:bg-emerald-300 text-black shadow-[0_0_60px_-10px_rgba(52,245,176,0.7)] transition-colors duration-200 inline-flex items-center justify-center"
               >
                 Book a Consultation
               </a>

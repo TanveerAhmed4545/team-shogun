@@ -13,14 +13,14 @@ function Badge({ title }: { title: string }) {
 
 export default function ProjectsSection() {
   return (
-    <section data-gsap="work-section" id="work" className="py-24 sm:py-32 relative bg-white/[0.005]">
+    <section data-gsap="work-section" id="work" className="py-20 sm:py-28 relative bg-white/[0.005]">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div data-gsap="section-heading" className="text-left mb-16 sm:mb-20 max-w-3xl">
           <Badge title="Agency Case Studies" />
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.04em] text-white leading-none mt-4">
             Selected Projects Built With <span className="text-emerald-400">Detail, Motion & Performance</span>
           </h2>
-          <p className="text-white/40 text-sm sm:text-base font-medium mt-4">
+          <p className="text-white/60 text-sm sm:text-base font-medium mt-4">
             View real portfolio metrics demonstrating high fidelity visual presentation and dynamic code architectures.
           </p>
         </div>
@@ -28,7 +28,7 @@ export default function ProjectsSection() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {featuredProjects.map((project, i) => (
             <div data-gsap="project-card" key={i} className="h-full">
-              <div className="group card-3d-hover relative rounded-[2rem] border border-white/10 bg-card/40 hover:border-emerald-500/25 overflow-hidden flex flex-col h-full transition-all duration-300">
+              <div className="spotlight group card-3d-hover relative rounded-[2rem] border border-white/10 bg-card/40 hover:border-emerald-500/25 overflow-hidden flex flex-col h-full transition-all duration-300">
                 
                 <div className="relative w-full aspect-[16/10] overflow-hidden p-2 bg-background/60 border-b border-white/[0.05]">
                   <div className="absolute inset-2 rounded-2xl overflow-hidden shadow-2xl">

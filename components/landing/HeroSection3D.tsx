@@ -13,8 +13,8 @@ import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { ChevronRight, ArrowUpRight, Menu, X, Sparkles, Briefcase } from "lucide-react";
 import MagneticButton from "@/components/landing/MagneticButton";
-import { cinematic, hoverSpring } from "@/lib/animations";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { cinematic, hoverSpring, luxuryEase } from "@/lib/animations";
+import { useIntroDone } from "@/lib/intro";
 
 export default function HeroSection3D() {
   const { data: session } = useSession();
@@ -26,6 +26,15 @@ export default function HeroSection3D() {
   const navBgOpacity = useTransform(scrollY, [0, 80], [0, 0.9]);
 
   const navBackdrop = useMotionTemplate`blur(${navBlur}px)`;
+
+  const ready = useIntroDone();
+  const heroY = useTransform(scrollY, [0, 700], [0, -120]);
+  const heroOpacity = useTransform(scrollY, [100, 600], [1, 0]);
+  const rise = (delay: number) => ({
+    initial: { opacity: 0, y: 28 },
+    animate: ready ? { opacity: 1, y: 0 } : { opacity: 0, y: 28 },
+    transition: { duration: 1, delay, ease: luxuryEase },
+  });
 
   const [showHeader, setShowHeader] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -115,7 +124,6 @@ export default function HeroSection3D() {
           </nav>
 
           <div className="flex items-center space-x-2 md:space-x-4 shrink-0">
-            <ThemeToggle />
             {session ? (
               <MagneticButton strength={0.25}>
                 <Link
@@ -178,98 +186,93 @@ export default function HeroSection3D() {
         )}
       </motion.header>
 
-      {/* Hero section with no background or particles, so ThreeBackground can show through */}
-      <section className="relative w-full h-screen flex flex-col items-center justify-center pointer-events-none">
-        <div className="relative z-10 flex flex-col items-center justify-center text-center px-4">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.9, delay: 0.2 }}
-            className="flex flex-col items-center mb-8"
-          >
-            <p className="text-xs md:text-sm tracking-[0.22em] text-white/85 uppercase font-light drop-shadow-md">
+      <section className="relative w-full min-h-[100svh] flex items-end md:items-center pointer-events-none">
+        {/* Keeps the headline readable over the 3D scene */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent md:bg-gradient-to-r md:from-black/70 md:via-black/20" />
+
+        <motion.div
+          style={shouldReduceMotion ? undefined : { y: heroY, opacity: heroOpacity }}
+          className="relative z-10 w-full max-w-7xl mx-auto px-6 lg:px-8 pt-28 pb-28 md:pb-20"
+        >
+          <motion.div {...rise(0)} className="flex items-center gap-4">
+            <span lang="ja" className="shrink-0 whitespace-nowrap text-emerald-400 text-lg font-black">将軍</span>
+            <span className="h-px w-12 shrink-0 bg-emerald-400/50" />
+            <p className="text-[10px] md:text-xs tracking-[0.35em] text-white/80 uppercase font-medium">
               A New Dimension of Quality
             </p>
           </motion.div>
 
-          <motion.h1
-            initial={{ opacity: 0, scale: 0.85, filter: "blur(12px)" }}
-            animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-            transition={{ duration: 1.3, delay: 0.1 }}
-            className="text-[16vw] font-sans font-black text-white leading-[0.8] tracking-tighter uppercase mix-blend-overlay"
-            style={{
-              textShadow: "0 20px 60px rgba(16, 185, 129, 0.2)",
-            }}
+          <h1
+            aria-label="Shogun"
+            className="mt-5 flex text-[clamp(4rem,12vw,11.5rem)] font-black uppercase leading-[0.9] tracking-[-0.05em] text-white"
           >
-            SHOGUN
-          </motion.h1>
+            {"SHOGUN".split("").map((letter, i) => (
+              <span key={i} aria-hidden="true" className="inline-block overflow-hidden pr-[0.02em] pb-[0.04em]">
+                <motion.span
+                  className="inline-block bg-gradient-to-b from-white via-white to-emerald-200/70 bg-clip-text text-transparent pr-[0.02em]"
+                  initial={{ y: "110%" }}
+                  animate={{ y: ready ? "0%" : "110%" }}
+                  transition={{ duration: 1.2, delay: 0.1 + i * 0.07, ease: luxuryEase }}
+                >
+                  {letter}
+                </motion.span>
+              </span>
+            ))}
+          </h1>
 
-          {/* Sub-headline */}
-          <motion.p
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.9, delay: 1.0 }}
-            className="mt-6 text-white/60 text-sm md:text-base font-medium tracking-wide max-w-[46ch] text-center leading-relaxed"
-          >
-            Premium digital products — Shopify, Squarespace, React &amp; more.
+          <motion.p {...rise(0.55)} className="mt-6 max-w-[34ch] text-xl md:text-3xl font-light leading-snug tracking-tight text-white/85">
+            Premium digital products on <span className="text-emerald-400 font-medium">Shopify, Squarespace, React</span>{" "}&amp; more.
           </motion.p>
 
-          {/* Social Proof Strip */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 1.2 }}
-            className="mt-6 flex flex-wrap items-center justify-center gap-4 md:gap-6"
-          >
+          <motion.div {...rise(0.7)} className="mt-9 flex flex-wrap items-center gap-3 md:gap-4 pointer-events-auto">
+            <MagneticButton strength={0.2}>
+              <Link
+                href="#work"
+                className="btn-shimmer px-8 py-4 rounded-full bg-emerald-400 hover:bg-emerald-300 text-black text-xs font-black uppercase tracking-[0.15em] transition-colors shadow-[0_0_50px_-8px_rgba(52,245,176,0.7)] inline-flex items-center gap-2"
+              >
+                <Sparkles className="w-4 h-4" />
+                Explore Work
+              </Link>
+            </MagneticButton>
+            <MagneticButton strength={0.2}>
+              <Link
+                href="#contact"
+                className="px-8 py-4 rounded-full bg-white/[0.04] hover:bg-white/[0.1] text-white border border-white/15 hover:border-emerald-400/50 text-xs font-black uppercase tracking-[0.15em] transition-colors inline-flex items-center gap-2 backdrop-blur-md"
+              >
+                <Briefcase className="w-4 h-4 text-emerald-400" />
+                Get In Touch
+              </Link>
+            </MagneticButton>
+          </motion.div>
+
+          <motion.dl {...rise(0.85)} className="mt-14 flex divide-x divide-white/10">
             {[
               { value: "547+", label: "Projects Delivered" },
               { value: "5.0★", label: "Fiverr Rating" },
               { value: "6", label: "Specialisations" },
             ].map((stat) => (
-              <div key={stat.label} className="flex items-center gap-2">
-                <span className="text-emerald-400 font-black text-sm md:text-base tabular-nums">
-                  {stat.value}
-                </span>
-                <span className="text-white/40 text-[10px] md:text-xs font-bold uppercase tracking-widest">
-                  {stat.label}
-                </span>
+              <div key={stat.label} className="flex flex-col-reverse px-4 md:px-8 first:pl-0">
+                <dt className="mt-1 text-[9px] md:text-[10px] font-bold uppercase tracking-[0.2em] text-white/45">{stat.label}</dt>
+                <dd className="text-2xl md:text-4xl font-black tracking-tight text-white tabular-nums">{stat.value}</dd>
               </div>
             ))}
-          </motion.div>
-
-          {/* Primary Conversion CTAs */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 1.3 }}
-            className="mt-8 flex flex-wrap items-center justify-center gap-3 md:gap-4 pointer-events-auto z-20"
-          >
-            <Link
-              href="#work"
-              className="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs md:text-sm font-black uppercase tracking-wider transition-all duration-200 shadow-lg shadow-emerald-500/20 hover:scale-105 active:scale-95 inline-flex items-center gap-2"
-            >
-              <Sparkles className="w-4 h-4" />
-              Explore Work
-            </Link>
-            <Link
-              href="#contact"
-              className="px-6 py-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] text-white border border-white/10 hover:border-emerald-500/30 text-xs md:text-sm font-black uppercase tracking-wider transition-all duration-200 hover:scale-105 active:scale-95 inline-flex items-center gap-2 backdrop-blur-md"
-            >
-              <Briefcase className="w-4 h-4 text-emerald-400" />
-              Get In Touch
-            </Link>
-          </motion.div>
-        </div>
+          </motion.dl>
+        </motion.div>
 
         <motion.div
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.9, delay: 0.5 }}
-          className="absolute bottom-10 z-10 flex items-center gap-5 text-white/70 tracking-[0.35em] text-[11px] uppercase"
+          animate={{ opacity: ready ? 1 : 0 }}
+          transition={{ duration: 1, delay: 1.4 }}
+          className="hidden md:flex absolute bottom-8 right-10 z-10 flex-col items-center gap-3"
         >
-          <span className="w-14 h-[1px] bg-white/25" />
-          Scroll to Explore 3D
-          <span className="w-14 h-[1px] bg-white/25" />
+          <span className="text-[9px] uppercase tracking-[0.4em] text-white/50 [writing-mode:vertical-rl]">Scroll</span>
+          <span className="relative h-14 w-px overflow-hidden bg-white/10">
+            <motion.span
+              className="absolute inset-x-0 h-1/2 bg-emerald-400"
+              animate={shouldReduceMotion ? undefined : { y: ["-100%", "200%"] }}
+              transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+            />
+          </span>
         </motion.div>
       </section>
     </>

@@ -1,114 +1,169 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import Image from "next/image";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { motion, animate, useMotionValue, useTransform, type MotionValue } from "framer-motion";
+import { finishIntro, isIntroDone } from "@/lib/intro";
+
+// The cut runs from (0%, 62%) to (100%, 38%) of the screen
+const HALVES = [
+  { clip: "polygon(0 0, 100% 0, 100% 38%, 0 62%)", away: { x: "6%", y: "-105%" } },
+  { clip: "polygon(0 62%, 100% 38%, 100% 100%, 0 100%)", away: { x: "-6%", y: "105%" } },
+];
+
+type Phase = "charge" | "slash" | "open" | "gone";
+
+function Emblem({ label, barScale }: { label: MotionValue<string>; barScale: MotionValue<number> }) {
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_center,#0a1a14_0%,#030605_60%)]">
+      <motion.span
+        initial={{ opacity: 0, scale: 1.15, filter: "blur(10px)" }}
+        animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+        transition={{ duration: 0.7 }}
+        className="text-7xl md:text-9xl font-black text-emerald-400"
+        lang="ja"
+      >
+        将軍
+      </motion.span>
+      <span className="mt-6 text-[11px] font-black uppercase tracking-[0.6em] text-white/70">Team Shogun</span>
+      <div className="mt-10 h-px w-48 bg-white/10 overflow-hidden">
+        <motion.div style={{ scaleX: barScale }} className="h-full w-full origin-left bg-emerald-400" />
+      </div>
+      <motion.span className="mt-4 font-mono text-[10px] tracking-[0.3em] text-white/40 tabular-nums">{label}</motion.span>
+    </div>
+  );
+}
+
+/** A katana, tip pointing right */
+function Katana() {
+  return (
+    <svg viewBox="0 0 600 60" className="block w-full h-auto drop-shadow-[0_0_14px_rgba(52,245,176,0.9)]">
+      <defs>
+        <linearGradient id="blade-steel" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.5" stopColor="#c9d6da" />
+          <stop offset="1" stopColor="#6d8088" />
+        </linearGradient>
+      </defs>
+      {/* blade */}
+      <path d="M150 24 C300 22 450 18 598 8 C570 28 520 36 150 36 Z" fill="url(#blade-steel)" />
+      <path d="M150 32 C320 32 480 28 570 20" stroke="#ffffff" strokeOpacity="0.8" strokeWidth="1" fill="none" />
+      {/* collar and guard */}
+      <rect x="138" y="22" width="14" height="16" fill="#b48a45" />
+      <ellipse cx="134" cy="30" rx="6" ry="24" fill="#b48a45" />
+      {/* wrapped handle */}
+      <rect x="14" y="22" width="114" height="16" rx="3" fill="#101614" />
+      {[24, 42, 60, 78, 96].map((x) => (
+        <path key={x} d={`M${x} 30 l9 -8 l9 8 l-9 8 Z`} fill="#34f5b0" fillOpacity="0.55" />
+      ))}
+      <rect x="4" y="21" width="12" height="18" rx="3" fill="#b48a45" />
+    </svg>
+  );
+}
 
 export default function LoadingScreen() {
-  const [visible, setVisible] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [isExiting, setIsExiting] = useState(false);
-  const shouldReduceMotion = useReducedMotion();
+  const [phase, setPhase] = useState<Phase>("gone");
+  const [angle, setAngle] = useState(0);
+  const progress = useMotionValue(0);
+  const label = useTransform(progress, (v) => String(Math.round(v)).padStart(3, "0"));
+  const barScale = useTransform(progress, [0, 100], [0, 1]);
 
-  useEffect(() => {
-    setMounted(true);
-    const hasLoaded = sessionStorage.getItem("shogun_has_loaded");
-    if (!hasLoaded) {
-      setVisible(true);
-      sessionStorage.setItem("shogun_has_loaded", "true");
+  // Plays on every full page load, but not when navigating back to the home page inside the app
+  useLayoutEffect(() => {
+    if (isIntroDone()) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      finishIntro();
+      return;
     }
+    setAngle(Math.atan2(-0.24 * window.innerHeight, window.innerWidth) * (180 / Math.PI));
+    setPhase("charge");
   }, []);
 
   useEffect(() => {
-    if (!visible) return;
-
-    if (shouldReduceMotion) {
-      const timer = setTimeout(() => setVisible(false), 400);
+    if (phase === "charge") {
+      const controls = animate(progress, 100, {
+        duration: 1.3,
+        ease: [0.65, 0, 0.35, 1],
+        onComplete: () => setPhase("slash"),
+      });
+      return () => controls.stop();
+    }
+    if (phase === "slash") {
+      const timer = setTimeout(() => setPhase("open"), 520);
       return () => clearTimeout(timer);
     }
+    if (phase === "open") {
+      finishIntro();
+      const timer = setTimeout(() => setPhase("gone"), 1100);
+      return () => clearTimeout(timer);
+    }
+  }, [phase, progress]);
 
-    // Sequence timing logic completely decoupled from rendering engine:
-    // 0.0s - 1.4s: Path Trace
-    // 1.4s - 1.9s: Bloom & Fill
-    // 1.5s - 2.3s: Brand Text Reveal
-    // 2.7s: Trigger exit animation
-    // 3.2s: Unmount component
-    const exitTimer = setTimeout(() => setIsExiting(true), 2700);
-    const unmountTimer = setTimeout(() => setVisible(false), 3200);
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setVisible(false);
-    };
+  useEffect(() => {
+    const skip = () => setPhase((p) => (p === "charge" || p === "slash" ? "open" : p));
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && skip();
     window.addEventListener("keydown", onKey);
-
+    window.addEventListener("pointerdown", skip);
     return () => {
-      clearTimeout(exitTimer);
-      clearTimeout(unmountTimer);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", skip);
     };
-  }, [visible, shouldReduceMotion]);
+  }, []);
 
-  if (!mounted) return null;
+  if (phase === "gone") return null;
+  const cut = phase !== "charge";
+  const open = phase === "open";
 
   return (
-    <AnimatePresence mode="wait">
-      {visible && (
+    <div
+      className={`fixed inset-0 z-[9999] overflow-hidden select-none ${open ? "pointer-events-none" : "cursor-pointer"}`}
+      role="status"
+      aria-label="Loading Team Shogun"
+    >
+      {HALVES.map((half) => (
         <motion.div
-          key="loading"
-          initial={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-          animate={isExiting ? { opacity: 0, scale: 1.2, filter: "blur(12px)" } : { opacity: 1, scale: 1, filter: "blur(0px)" }}
-          exit={{ opacity: 0, scale: 1.2, filter: "blur(12px)" }}
-          transition={{ duration: 0.5, ease: [0.32, 0, 0.67, 0] }}
-          onClick={() => setVisible(false)}
-          className="fixed inset-0 z-[9999] bg-background flex flex-col items-center justify-center cursor-pointer select-none overflow-hidden"
-          role="dialog"
-          aria-label="Loading Team Shogun"
+          key={half.clip}
+          className="absolute inset-0"
+          animate={open ? half.away : { x: "0%", y: "0%" }}
+          transition={{ duration: 1, ease: [0.76, 0, 0.24, 1] }}
         >
-          {/* Ambient Background Glow */}
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.08)_0%,transparent_60%)] pointer-events-none" />
-
-          <div className="relative z-10 flex flex-col items-center justify-center">
-            {/* SVG Logo Container */}
-            <motion.div
-              initial={{ scale: 1 }}
-              animate={{ scale: [1, 1.15, 1] }}
-              transition={{ delay: 1.4, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="relative w-32 h-32 md:w-40 md:h-40 flex items-center justify-center"
-            >
-              <motion.div
-                initial={{ filter: "drop-shadow(0 0 15px rgba(16,185,129,0.5)) opacity-0", opacity: 0 }}
-                animate={{ filter: "drop-shadow(0 0 30px rgba(16,185,129,0.8)) opacity-100", opacity: 1 }}
-                transition={{ delay: 1.4, duration: 0.8 }}
-                className="relative w-full h-full rounded-3xl overflow-hidden"
-              >
-                <Image src="/shogun-logo.png" alt="Shogun Logo" fill className="object-cover" priority />
-              </motion.div>
-            </motion.div>
-
-            {/* Brand Reveal Text */}
-            <div className="h-12 mt-6 flex items-center justify-center overflow-hidden">
-              <motion.div
-                initial={{ opacity: 0, letterSpacing: "0em" }}
-                animate={{ opacity: 1, letterSpacing: "0.25em" }}
-                transition={{ delay: 1.5, duration: 0.8, ease: "easeOut" }}
-                className="text-2xl md:text-3xl font-black text-white font-sans uppercase whitespace-nowrap pl-2"
-              >
-                TEAM SHOGUN<span className="text-emerald-500">.</span>
-              </motion.div>
-            </div>
-
-            {/* Skip Hint */}
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.3 }}
-              transition={{ delay: 1.5, duration: 0.6 }}
-              className="absolute bottom-10 text-[9px] md:text-[10px] font-mono text-white/30 uppercase tracking-widest"
-            >
-              Press ESC to skip
-            </motion.p>
+          <div className="absolute inset-0" style={{ clipPath: half.clip }}>
+            <Emblem label={label} barScale={barScale} />
           </div>
+          {/* glowing edge that travels with each half */}
+          {cut && (
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible">
+              <motion.line
+                x1="0" y1="62" x2="100" y2="38"
+                stroke="#b8ffe4" strokeWidth="2" vectorEffect="non-scaling-stroke"
+                style={{ filter: "drop-shadow(0 0 10px #34f5b0)" }}
+                initial={{ clipPath: "inset(-50% 100% -50% 0%)" }}
+                animate={{ clipPath: "inset(-50% 0% -50% 0%)" }}
+                transition={{ duration: 0.28, delay: 0.08, ease: [0.7, 0, 0.3, 1] }}
+              />
+            </svg>
+          )}
         </motion.div>
+      ))}
+
+      {cut && !open && (
+        <>
+          <motion.div
+            className="absolute w-[70vw] max-w-[760px]"
+            style={{ x: "-50%", y: "-50%", rotate: angle }}
+            initial={{ left: "-40%", top: "71.6%" }}
+            animate={{ left: "140%", top: "28.4%" }}
+            transition={{ duration: 0.48, ease: [0.6, 0, 0.4, 1] }}
+          >
+            <Katana />
+          </motion.div>
+          <motion.div
+            className="absolute inset-0 bg-emerald-100 pointer-events-none"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 0.35, 0] }}
+            transition={{ duration: 0.3, delay: 0.24 }}
+          />
+        </>
       )}
-    </AnimatePresence>
+    </div>
   );
 }

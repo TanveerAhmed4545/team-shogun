@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import RevealOnScroll from "@/components/landing/RevealOnScroll";
 import { animationChips } from "@/lib/landing-data";
 import { Zap, MousePointer2, Layers } from "lucide-react";
 
@@ -133,14 +132,14 @@ function LiveDemoPanel() {
 
 export default function ShowcaseSection() {
   return (
-    <section data-gsap="showcase-section" className="py-24 sm:py-32 relative">
+    <section data-gsap="showcase-section" className="py-20 sm:py-28 relative">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div data-gsap="section-heading" className="text-left mb-16 sm:mb-20 max-w-3xl">
           <Badge title="Perpetual Motion & Interaction" />
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.04em] text-white leading-none mt-4">
             Designed to Feel <span className="text-emerald-400">Smooth, Premium & Interactive</span>
           </h2>
-          <p className="text-white/40 text-sm sm:text-base font-medium mt-4">
+          <p className="text-white/60 text-sm sm:text-base font-medium mt-4">
             We code visual narrative flow ties, bypassing standard linear CSS to achieve premium tactile click responses.
           </p>
         </div>
@@ -152,11 +151,11 @@ export default function ShowcaseSection() {
           </div>
 
           <div className="lg:col-span-6 flex flex-col space-y-6">
-            <RevealOnScroll animation="fadeIn" delay={0.2}>
+            <div>
               <p className="text-[10px] font-black uppercase tracking-[0.25em] text-white/30 border-b border-white/[0.05] pb-3 mb-2">
                 Core Animation Capabilities
               </p>
-            </RevealOnScroll>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {animationChips.map((chip, i) => (

@@ -3,484 +3,495 @@
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { onIntroDone } from "@/lib/intro";
+import {
+  createContactShadow,
+  createSamuraiLights,
+  createStudioEnvironment,
+  dressSamurai,
+  loadSurfaceData,
+} from "@/lib/samurai/surface";
 
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger);
-}
+// ─── Staging: where the samurai stands for each [data-stage] section ───────────
+// x = fraction of half the screen width, ry = turn (radians), opacity = how strongly he reads
+// dist = camera distance, look = height the camera aims at (0 = middle of the figure),
+// solo = 1 when he is the subject of the screen rather than the backdrop
+type Pose = { x: number; y: number; z: number; ry: number; opacity: number; dist: number; look: number; solo: number };
 
-// ─── GLSL Shaders — GPU-side particle animation ───────────────────────────
-const PARTICLE_VERTEX_SHADER = `
-  precision highp float;
+const FULL_TURN = Math.PI * 2;
+const BACKDROP = { dist: 15, look: 0, solo: 0 };
+const CLOSE = { x: 0.36, y: 0, z: 0, opacity: 1, solo: 1 };
+
+const STAGES: Record<string, Omit<Pose, "dist" | "look" | "solo">> = {
+  hero:         { x: 0.46,  y: 0,    z: -0.5, ry: -0.4, opacity: 1 },
+  marquee:      { x: 0.3,   y: -0.3, z: 0,    ry: 0.3,  opacity: 0.8 },
+  services:     { x: 0.66,  y: -0.6, z: -1,   ry: -0.9, opacity: 0.4 },
+  process:      { x: 0.66,  y: -0.4, z: -0.5, ry: 0.7,  opacity: 0.4 },
+  platforms:    { x: 0.66,  y: -0.6, z: -1,   ry: -0.5, opacity: 0.35 },
+  work:         { x: 0.68,  y: -0.5, z: -1,   ry: 0.9,  opacity: 0.3 },
+  showcase:     { x: 0.68,  y: -0.5, z: -1,   ry: -0.8, opacity: 0.35 },
+  metrics:      { x: 0.68,  y: -0.5, z: -0.5, ry: 0.5,  opacity: 0.35 },
+  testimonials: { x: -0.8,  y: -0.5, z: -1,   ry: 0.8,  opacity: 0.4 },
+  faq:          { x: 0.8,   y: -0.5, z: -1,   ry: -0.8, opacity: 0.4 },
+  contact:      { x: 0,     y: -0.9, z: -2,   ry: 0,    opacity: 0.3 },
+};
+const POSES: Record<string, Pose> = Object.fromEntries(
+  Object.entries(STAGES).map(([name, stage]) => [name, { ...BACKDROP, ...stage }])
+);
+
+// The full circle, spread over the "turn" section. at = share of its scroll; equal poses = he holds still.
+const HELMET = { ...CLOSE, ry: 0,             dist: 6.6, look: 3.0 };
+const ARMOUR = { ...CLOSE, ry: Math.PI,       dist: 9,   look: 1.1 };
+const KATANA = { ...CLOSE, ry: Math.PI * 1.5, dist: 10.5, look: -0.3 };
+const TURN_KEYS: { at: number; pose: Pose }[] = [
+  { at: 0, pose: HELMET },
+  { at: 0.25, pose: HELMET },
+  { at: 0.42, pose: ARMOUR },
+  { at: 0.58, pose: ARMOUR },
+  { at: 0.74, pose: KATANA },
+  { at: 0.88, pose: KATANA },
+  { at: 1, pose: { ...CLOSE, ...BACKDROP, solo: 1, ry: FULL_TURN } },
+];
+
+const EMBER_VERTEX = `
   attribute float aSpeed;
   attribute float aSize;
+  attribute float aSeed;
   uniform float uTime;
+  uniform float uScale;
+  varying float vAlpha;
+  varying float vWarm;
 
   void main() {
     vec3 pos = position;
-
-    // GPU-side falling — no JS loop needed
-    float range = 40.0;
-    pos.y = mod(pos.y - uTime * aSpeed, range) - (range * 0.5);
-
-    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
-
-    // Perspective-correct point sizing: far = small, near = large
-    gl_PointSize = aSize * (280.0 / -mvPosition.z);
-    gl_PointSize = clamp(gl_PointSize, 0.5, 6.0);
+    pos.y = mod(pos.y + uTime * aSpeed + 12.0, 24.0) - 12.0;
+    pos.x += sin(uTime * 0.4 + aSeed * 20.0) * 0.6;
+    vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = aSize * uScale * (14.0 / -mv.z);
+    float twinkle = 0.6 + 0.4 * sin(uTime * 2.0 + aSeed * 40.0);
+    vAlpha = twinkle * smoothstep(12.0, 6.0, abs(pos.y));
+    vWarm = step(0.82, aSeed);
   }
 `;
 
-const PARTICLE_FRAGMENT_SHADER = `
-  #ifdef GL_FRAGMENT_PRECISION_HIGH
-    precision highp float;
-  #else
-    precision mediump float;
-  #endif
-
-  uniform float uTime;
+const EMBER_FRAGMENT = `
+  varying float vAlpha;
+  varying float vWarm;
 
   void main() {
-    // Soft circular point
-    float d = length(gl_PointCoord - vec2(0.5));
-    if (d > 0.5) discard;
-    float alpha = 0.7 * (1.0 - d * 2.0);
-    gl_FragColor = vec4(0.063, 0.725, 0.506, alpha); // emerald-400
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    float glow = pow(max(1.0 - d, 0.0), 2.0);
+    vec3 color = mix(vec3(0.20, 0.90, 0.64), vec3(1.0, 0.68, 0.30), vWarm);
+    gl_FragColor = vec4(color, glow * vAlpha * 0.85);
   }
 `;
+
+// Soft rising-sun halo and ensō ring behind the figure
+const HALO_FRAGMENT = `
+  uniform float uTime;
+  uniform float uOpacity;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = vUv - 0.5;
+    float r = length(p) * 2.0;
+    float glow = pow(max(1.0 - r, 0.0), 2.2) * 0.42;
+    float angle = atan(p.y, p.x);
+    float brush = 0.35 + 0.65 * smoothstep(-1.0, 1.0, sin(angle + uTime * 0.25));
+    float ring = smoothstep(0.014, 0.0, abs(r - 0.74)) * 0.5 * brush;
+    gl_FragColor = vec4(0.06, 0.73, 0.51, (glow + ring) * uOpacity);
+  }
+`;
+
+const HALO_VERTEX = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+type ScanUniforms = { uScan: { value: number } };
+
+// Adds the materialise scan (and, for solid armour, an emerald edge light) on top of a material
+function addScan(material: THREE.Material, uniforms: ScanUniforms, ghost: boolean) {
+  const surface = material.onBeforeCompile.bind(material);
+  const surfaceKey = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    surface(shader, renderer);
+    shader.uniforms.uScan = uniforms.uScan;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vScanY;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvScanY = (modelMatrix * vec4(transformed, 1.0)).y;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uScan;\nvarying float vScanY;")
+      .replace(
+        "#include <opaque_fragment>",
+        ghost
+          ? "if (vScanY < uScan || vScanY > uScan + 1.6) discard;\n#include <opaque_fragment>"
+          : `if (vScanY > uScan) discard;
+             float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
+             outgoingLight += vec3(0.05, 0.85, 0.55) * rim * 0.16;
+             outgoingLight += vec3(0.1, 1.0, 0.65) * smoothstep(uScan - 0.35, uScan, vScanY) * 2.0;
+             #include <opaque_fragment>`
+      );
+  };
+  material.customProgramCacheKey = () => (ghost ? "scan-ghost" : "scan-solid:" + surfaceKey);
+}
 
 export default function ThreeBackground() {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
-    containerRef.current.innerHTML = "";
+    const container = containerRef.current;
+    if (!container) return;
 
-    const isMobile = window.innerWidth < 768;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let isMobile = window.innerWidth < 768;
 
-    // ─── SCENE SETUP ──────────────────────────────────────────────────────
-    const scene = new THREE.Scene();
-    // Softer atmospheric fog — not harsh black cutoff
-    scene.fog = new THREE.FogExp2(0x000000, 0.012);
-
-    const camera = new THREE.PerspectiveCamera(
-      45,
-      window.innerWidth / window.innerHeight,
-      0.1,
-      1000
-    );
-    camera.position.set(0, 0, 12);
-
-    const renderer = new THREE.WebGLRenderer({
-      alpha: true,
-      antialias: !isMobile, // disable antialiasing on mobile for perf
-      powerPreference: "high-performance",
-    });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.0 : 1.5));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" });
+    } catch {
+      return; // no WebGL: the page stays readable on its dark background
+    }
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    container.appendChild(renderer.domElement);
 
-    const canvas = renderer.domElement;
-    containerRef.current.appendChild(canvas);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+    camera.position.set(0, 0, 15);
 
-    // ─── WEBGL CONTEXT LOSS RECOVERY ─────────────────────────────────────
-    const handleContextLost = (event: Event) => {
-      event.preventDefault();
-      cancelAnimationFrame(rafId);
-    };
+    const envTexture = createStudioEnvironment(renderer);
+    scene.environment = envTexture;
+    scene.environmentIntensity = 0.75;
 
-    const handleContextRestored = () => {
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.0 : 1.5));
-      lastTime = performance.now();
-      clock.getDelta();
-      animate();
-    };
+    // ─── Figure ───────────────────────────────────────────────────────────
+    const stage = new THREE.Group(); // scroll position
+    const turntable = new THREE.Group(); // scroll turn + pointer
+    stage.add(turntable);
+    scene.add(stage);
 
-    canvas.addEventListener("webglcontextlost", handleContextLost, false);
-    canvas.addEventListener("webglcontextrestored", handleContextRestored, false);
+    const haloUniforms = { uTime: { value: 0 }, uOpacity: { value: 0 } };
+    const halo = new THREE.Mesh(
+      new THREE.PlaneGeometry(13, 13),
+      new THREE.ShaderMaterial({
+        uniforms: haloUniforms,
+        vertexShader: HALO_VERTEX,
+        fragmentShader: HALO_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    halo.position.set(0, 0.9, -3);
+    stage.add(halo);
 
-    // ─── HOLOGRAM MATERIALS ───────────────────────────────────────────────
-    const hologramMaterial = new THREE.MeshStandardMaterial({
-      color: 0x10b981,
-      emissive: 0x10b981,
-      emissiveIntensity: 1.0,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.8,
-      toneMapped: true,
-    });
+    const HEIGHT = 8.4;
+    // Lights travel with him, so his shadows stay put while the page scrolls
+    stage.add(createSamuraiLights(HEIGHT, 0x4fe8b4, isMobile ? 1024 : 2048));
+    const ground = createContactShadow(7);
+    stage.add(ground);
+    const scan: ScanUniforms = { uScan: { value: -10 } };
+    const ghostMaterial = new THREE.MeshBasicMaterial({ color: 0x34f5b0, wireframe: true, transparent: true, opacity: 0.3 });
+    addScan(ghostMaterial, scan, true);
+    const ghosts: THREE.Object3D[] = [];
 
-    const hologramSolidMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0x052e16,
-      emissive: 0x022c22,
-      emissiveIntensity: 0.2,
-      metalness: 0.8,
-      roughness: 0.2,
-      clearcoat: 1.0,
-      transparent: true,
-      opacity: 0.0, // start invisible for entrance animation
-      polygonOffset: true, // GPU depth offset eliminates wireframe z-fighting
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1,
-    });
+    let disposed = false;
+    let loaded = false;
+    let introStarted = false;
+    let introTime = 0;
+    const stopListening = onIntroDone(() => (introStarted = true));
 
-    // ─── WARRIOR HIERARCHY ────────────────────────────────────────────────
-    // warriorGroup: Position & continuous 360° rotation driven by GSAP ScrollTrigger
-    // warriorInner: Mouse parallax tilt & organic hover (isolated transforms)
-    const warriorGroup = new THREE.Group();
-    scene.add(warriorGroup);
-
-    const warriorInner = new THREE.Group();
-    warriorGroup.add(warriorInner);
-
-    // ─── GLTF LOADER ──────────────────────────────────────────────────────
-    const loader = new GLTFLoader();
-    let mixer: THREE.AnimationMixer | null = null;
-    let modelLoaded = false;
-
-    loader.load(
-      "/shadowflame_samurai.glb",
-      (gltf) => {
-        modelLoaded = true;
+    Promise.all([new GLTFLoader().loadAsync("/shadowflame_samurai.glb"), loadSurfaceData()])
+      .then(([gltf, surface]) => {
+        if (disposed) return;
         const model = gltf.scene;
-
         const box = new THREE.Box3().setFromObject(model);
-        const center = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const baseScale = isMobile ? 4.5 : 6.5;
-        const scale = baseScale / maxDim;
-
-        model.scale.set(scale, scale, scale);
-        const baseOffsetY = -center.y * scale;
-        model.position.x = -center.x * scale;
-        model.position.y = baseOffsetY;
-        model.position.z = -center.z * scale;
-        model.userData.baseY = baseOffsetY;
-
-        const meshes: THREE.Mesh[] = [];
+        const center = box.getCenter(new THREE.Vector3());
+        const scale = HEIGHT / Math.max(size.x, size.y, size.z);
+        model.scale.setScalar(scale);
+        model.position.copy(center).multiplyScalar(-scale);
+        // Turn him around his body, not around the middle of body plus outstretched sword
+        model.updateMatrixWorld(true);
         model.traverse((child) => {
-          if (child instanceof THREE.Mesh) meshes.push(child);
-        });
-
-        meshes.forEach((child) => {
-          child.material = hologramSolidMaterial;
-          if (child instanceof THREE.SkinnedMesh) {
-            const skinnedWireframe = new THREE.SkinnedMesh(child.geometry, hologramMaterial);
-            skinnedWireframe.skeleton = child.skeleton;
-            skinnedWireframe.bindMatrix.copy(child.bindMatrix);
-            child.add(skinnedWireframe);
-          } else {
-            const wireframeMesh = new THREE.Mesh(child.geometry, hologramMaterial);
-            child.add(wireframeMesh);
+          if (child instanceof THREE.Mesh && child.material.name === "armor_mat") {
+            const body = new THREE.Box3().setFromObject(child).getCenter(new THREE.Vector3());
+            model.position.x -= body.x;
+            model.position.z -= body.z;
           }
         });
+        ground.position.y = (-size.y * scale) / 2 + 0.02;
 
-        warriorInner.add(model);
+        dressSamurai(model, surface).forEach((mesh) => {
+          addScan(mesh.material as THREE.Material, scan, false);
 
-        // Cinematic entrance — fade in + rise up from bottom to starting position + elastic scale
-        gsap.to(hologramSolidMaterial, {
-          opacity: 0.9,
-          duration: 1.8,
-          ease: "power3.out",
-          delay: 0.2,
-        });
-        gsap.from(warriorGroup.scale, {
-          x: 0.6,
-          y: 0.6,
-          z: 0.6,
-          duration: 2.2,
-          ease: "elastic.out(1, 0.55)",
-          delay: 0.1,
-        });
-        gsap.from(warriorGroup.position, {
-          y: (isMobile ? 0.0 : 0.8) - 3.0,
-          duration: 2.0,
-          ease: "power3.out",
-          delay: 0.1,
-          overwrite: "auto",
+          let ghost: THREE.Mesh;
+          if (mesh instanceof THREE.SkinnedMesh) {
+            const skinned = new THREE.SkinnedMesh(mesh.geometry, ghostMaterial);
+            skinned.bind(mesh.skeleton, mesh.bindMatrix);
+            ghost = skinned;
+          } else {
+            ghost = new THREE.Mesh(mesh.geometry, ghostMaterial);
+          }
+          ghost.position.copy(mesh.position);
+          ghost.quaternion.copy(mesh.quaternion);
+          ghost.scale.copy(mesh.scale);
+          ghost.frustumCulled = false;
+          mesh.parent?.add(ghost);
+          ghosts.push(ghost);
         });
 
-        if (gltf.animations && gltf.animations.length > 0) {
-          mixer = new THREE.AnimationMixer(model);
-          const action = mixer.clipAction(gltf.animations[0]);
-          action.play();
+        turntable.add(model);
+        loaded = true;
+        if (reduceMotion) draw(0);
+      })
+      .catch((error) => console.warn("Could not load the samurai model", error));
+
+    // ─── Embers ───────────────────────────────────────────────────────────
+    const count = isMobile ? 160 : 380;
+    const positions = new Float32Array(count * 3);
+    const speeds = new Float32Array(count);
+    const sizes = new Float32Array(count);
+    const seeds = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      positions.set([(Math.random() - 0.5) * 30, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 12 - 2], i * 3);
+      speeds[i] = 0.15 + Math.random() * 0.55;
+      sizes[i] = Math.random() < 0.06 ? 11 + Math.random() * 7 : 2.5 + Math.random() * 4;
+      seeds[i] = Math.random();
+    }
+    const emberGeometry = new THREE.BufferGeometry();
+    emberGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    emberGeometry.setAttribute("aSpeed", new THREE.BufferAttribute(speeds, 1));
+    emberGeometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+    emberGeometry.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 1));
+    const emberUniforms = { uTime: { value: 0 }, uScale: { value: 1 } };
+    const embers = new THREE.Points(
+      emberGeometry,
+      new THREE.ShaderMaterial({
+        uniforms: emberUniforms,
+        vertexShader: EMBER_VERTEX,
+        fragmentShader: EMBER_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    embers.frustumCulled = false;
+    scene.add(embers);
+
+    // ─── Scroll staging ───────────────────────────────────────────────────
+    let anchors: { top: number; pose: Pose }[] = [];
+    const measure = () => {
+      // After the turn section every pose is a full circle further on, so he never spins back
+      let turned = 0;
+      anchors = Array.from(document.querySelectorAll<HTMLElement>("[data-stage]")).flatMap((el) => {
+        const { top, height } = el.getBoundingClientRect();
+        const start = top + window.scrollY;
+        if (el.dataset.stage === "turn") {
+          turned = FULL_TURN;
+          return TURN_KEYS.map(({ at, pose }) => ({ top: start + at * (height - window.innerHeight), pose }));
         }
-      },
-      undefined,
-      (error) => {
-        console.log("Could not load /shadowflame_samurai.glb, using fallback.", error);
-
-        const fallbackGroup = new THREE.Group();
-        const coreGeo = new THREE.TorusKnotGeometry(1.5, 0.4, 128, 32);
-        const coreMesh = new THREE.Mesh(coreGeo, hologramSolidMaterial);
-        const wireGeo = new THREE.TorusKnotGeometry(1.5, 0.4, 128, 32);
-        const wireMesh = new THREE.Mesh(wireGeo, hologramMaterial);
-        wireMesh.scale.set(1.02, 1.02, 1.02);
-        coreMesh.add(wireMesh);
-        fallbackGroup.add(coreMesh);
-        warriorInner.add(fallbackGroup);
-
-        // Entrance for fallback too
-        gsap.to(hologramSolidMaterial, { opacity: 0.9, duration: 1.5, ease: "power3.out" });
-        gsap.to(fallbackGroup.rotation, {
-          y: Math.PI * 2,
-          x: Math.PI * 2,
-          duration: 20,
-          repeat: -1,
-          ease: "none",
-        });
-
-        modelLoaded = true;
-      }
-    );
-
-    // ─── IMPROVEMENT 9: GPU-side Particles with size variation ────────────
-    const particleCount = isMobile ? 1000 : 2000;
-    const pGeo = new THREE.BufferGeometry();
-    const positions = new Float32Array(particleCount * 3);
-    const speeds = new Float32Array(particleCount);
-    const sizes = new Float32Array(particleCount);
-
-    for (let i = 0; i < particleCount; i++) {
-      positions[i * 3]     = (Math.random() - 0.5) * 40;
-      positions[i * 3 + 1] = (Math.random() - 0.5) * 40;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 20 - 5;
-      speeds[i] = Math.random() * 0.06 + 0.02;
-      // IMPROVEMENT 9: varied sizes — creates depth illusion
-      sizes[i] = Math.random() * 5.0 + 1.0;
-    }
-
-    pGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    pGeo.setAttribute("aSpeed", new THREE.BufferAttribute(speeds, 1));
-    pGeo.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
-
-    // IMPROVEMENT 1: Custom ShaderMaterial — GPU does all the work
-    const particleUniforms = { uTime: { value: 0.0 } };
-    const particlesMaterial = new THREE.ShaderMaterial({
-      uniforms: particleUniforms,
-      vertexShader: PARTICLE_VERTEX_SHADER,
-      fragmentShader: PARTICLE_FRAGMENT_SHADER,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    });
-
-    const particleSystem = new THREE.Points(pGeo, particlesMaterial);
-    scene.add(particleSystem);
-
-    // ─── IMPROVEMENT 7: Tri-tone Lighting ─────────────────────────────────
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.15);
-    scene.add(ambientLight);
-
-    // Primary green rim (front-right)
-    const rimLight = new THREE.DirectionalLight(0x10b981, 3.2);
-    rimLight.position.set(5, 5, -5);
-    scene.add(rimLight);
-
-    // Cyan back-rim — adds edge depth and separation
-    const cyanRim = new THREE.DirectionalLight(0x06b6d4, 2.5);
-    cyanRim.position.set(-5, 3, -8);
-    scene.add(cyanRim);
-
-    // Purple underglow — makes the base feel like it's hovering
-    const underGlow = new THREE.PointLight(0x7c3aed, 2.0, 18);
-    underGlow.position.set(0, -5, 2);
-    scene.add(underGlow);
-
-    // ─── IMPROVEMENT 2: Mouse Parallax ────────────────────────────────────
-    let targetRotX = 0;
-    let targetRotY = 0;
-    const handleMouseMove = (e: MouseEvent) => {
-      targetRotX = (e.clientY / window.innerHeight - 0.5) * 0.18;
-      targetRotY = (e.clientX / window.innerWidth - 0.5) * 0.28;
+        const pose = POSES[el.dataset.stage!] ?? POSES.hero;
+        return [{ top: start, pose: { ...pose, ry: pose.ry + turned } }];
+      });
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      anchors.forEach((a) => (a.top = Math.min(a.top, maxScroll)));
     };
-    if (!isMobile) {
-      window.addEventListener("mousemove", handleMouseMove);
-    }
 
-    // ─── IMPROVEMENT 8: 360° Continuous Scroll Rotation & Spatial Staging ─
-    const baseY = isMobile ? 0.0 : 0.8;
-    warriorGroup.position.set(0, baseY, 0);
-    warriorGroup.rotation.set(0, 0, 0);
-    const shiftX = isMobile ? 0 : 2.8;
+    const target: Pose = { ...POSES.hero };
+    const readTarget = () => {
+      if (!anchors.length) return;
+      const y = window.scrollY;
+      let i = 0;
+      while (i < anchors.length - 1 && y >= anchors[i + 1].top) i++;
+      const from = anchors[i];
+      const to = anchors[Math.min(i + 1, anchors.length - 1)];
+      const t = THREE.MathUtils.smoothstep(y, from.top, to.top > from.top ? to.top : from.top + 1);
+      (Object.keys(target) as (keyof Pose)[]).forEach((k) => {
+        target[k] = THREE.MathUtils.lerp(from.pose[k], to.pose[k], t);
+      });
+    };
 
-    const tl = gsap.timeline({
-      scrollTrigger: {
-        trigger: document.body,
-        start: "top top",
-        end: "bottom bottom",
-        scrub: 1.2,
-      },
-    });
+    const current: Pose = { ...POSES.hero };
+    const pointer = new THREE.Vector2();
+    const smoothed = new THREE.Vector2();
+    const handlePointer = (e: PointerEvent) => {
+      pointer.set(e.clientX / window.innerWidth - 0.5, e.clientY / window.innerHeight - 0.5);
+    };
+    if (!reduceMotion) window.addEventListener("pointermove", handlePointer, { passive: true });
 
-    // 360-degree rotation continuously scrubbed with scroll depth:
-    // Completes 3 full 360° revolutions across the page journey, perfectly facing front at every key milestone
-    tl.to(
-      warriorGroup.rotation,
-      {
-        y: Math.PI * 6,
-        x: -0.08,
-        ease: "none",
-        duration: 3,
-      },
-      0
-    );
+    // ─── Drag to turn (hero and turn sections) ────────────────────────────
+    let spin = 0;
+    let velocity = 0;
+    let drag: { id: number; x: number; y: number; active: boolean } | null = null;
+    let returning = false;
 
-    // Dynamic spatial staging flanking content as user scrolls
-    tl.to(
-      warriorGroup.position,
-      {
-        x: shiftX,
-        y: baseY - 1.0,
-        z: -2,
-        duration: 1,
-        ease: "power1.inOut",
-      },
-      0
-    )
-      .to(
-        warriorGroup.position,
-        {
-          x: -shiftX,
-          y: baseY - 0.4,
-          z: 0,
-          duration: 1,
-          ease: "power1.inOut",
-        },
-        1
-      )
-      .to(
-        warriorGroup.position,
-        {
-          x: 0,
-          y: baseY - 1.5,
-          z: isMobile ? 0 : 1.5,
-          duration: 1,
-          ease: "power1.inOut",
-        },
-        2
-      );
+    const canGrab = (e: PointerEvent) => {
+      const el = e.target as Element;
+      if (!el.closest('[data-stage="hero"], [data-stage="turn"]') || el.closest("a, button, input, textarea, select")) return false;
+      // a mouse has to be over the figure; a finger can swipe sideways anywhere
+      if (e.pointerType !== "mouse" || current.solo > 0.5) return true;
+      return e.clientX > window.innerWidth * 0.55;
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !canGrab(e)) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false };
+      velocity = 0;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === "mouse" && !drag) document.body.style.cursor = canGrab(e) ? "grab" : "";
+      if (!drag || drag.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.active) {
+        const dy = e.clientY - drag.y;
+        if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
+        drag.active = true;
+        returning = false;
+        document.body.style.cursor = "grabbing";
+        document.body.style.userSelect = "none";
+        window.getSelection()?.removeAllRanges();
+      }
+      const turn = (dx / window.innerWidth) * FULL_TURN;
+      spin += turn;
+      velocity = turn * 30;
+      drag.x = e.clientX;
+      if (reduceMotion) draw(0);
+    };
+    const onUp = () => {
+      drag = null;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+    // scrolling hands him back to the page
+    const onScroll = () => {
+      if (!drag) returning = true;
+    };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("scroll", onScroll, { passive: true });
 
-    // ─── ANIMATION LOOP ───────────────────────────────────────────────────
-    const clock = new THREE.Clock();
-    let rafId: number;
-    let lastTime = 0;
-    let nextGlitch = 2.0;
+    let elapsed = 0;
+    function draw(delta: number) {
+      elapsed += delta;
+      readTarget();
+      const ease = reduceMotion ? 1 : 1 - Math.exp(-delta * 4);
+      (Object.keys(current) as (keyof Pose)[]).forEach((k) => {
+        current[k] += (target[k] - current[k]) * ease;
+      });
+      smoothed.lerp(pointer, ease);
 
-    const animate = (time: number = 0) => {
-      rafId = requestAnimationFrame(animate);
-
-      // Frame cap on high-frequency monitors
-      if (time - lastTime < 8.3) return;
-      lastTime = time;
-
-      const rawDelta = clock.getDelta();
-      const delta = Math.min(rawDelta, 0.05); // clamped delta avoids lag-warp
-      const elapsed = clock.elapsedTime;
-
-      // Update GPU particle time uniform (replaces entire JS particle loop!)
-      particleUniforms.uTime.value = elapsed;
-
-      // Update skeletal animation mixer or procedural floating
-      if (mixer) {
-        mixer.update(delta);
-      } else if (modelLoaded && warriorInner.children[0]) {
-        // Procedural organic float on inner group
-        warriorInner.position.y = Math.sin(elapsed * 1.5) * 0.06;
-        warriorInner.rotation.z = Math.sin(elapsed * 0.8) * 0.012;
+      if (!drag) {
+        spin += velocity * delta; // a flick keeps him turning for a moment
+        velocity *= Math.exp(-delta * 4);
+        if (returning) spin += (Math.round(spin / FULL_TURN) * FULL_TURN - spin) * ease;
       }
 
-      // Smooth mouse parallax lerp on inner group (never interferes with GSAP scroll rotation on warriorGroup)
-      if (!isMobile) {
-        warriorInner.rotation.x += (targetRotX - warriorInner.rotation.x) * 0.05;
-        warriorInner.rotation.y += (targetRotY * 0.35 - warriorInner.rotation.y) * 0.05;
-      }
+      // Phones: as a backdrop he sits centred and quiet; as the subject he stands above the text
+      const backdrop = isMobile ? 1 - current.solo : 0;
+      const phoneSolo = isMobile ? current.solo : 0;
+      const dist = current.dist * (1 + phoneSolo * 0.55);
+      const look = current.look - phoneSolo * dist * 0.07;
 
-      // IMPROVEMENT 3: Hologram emissive pulse + random glitch spike
-      const pulse = 1.0 + Math.sin(elapsed * 2.8) * 0.25;
-      let glitch = 0;
-      if (elapsed > nextGlitch) {
-        glitch = Math.random() * 0.5;
-        nextGlitch = elapsed + 2.5 + Math.random() * 3.5;
-      }
-      hologramMaterial.emissiveIntensity = pulse + glitch;
+      const halfWidth = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dist * camera.aspect;
+      const x = isMobile ? 0 : current.x * halfWidth;
+      const float = reduceMotion ? 0 : Math.sin(elapsed * 0.9) * 0.07 * (1 - current.solo * 0.7);
+      stage.position.set(x, current.y + backdrop * 1.4 + float, current.z - backdrop * 3);
+      turntable.rotation.set(smoothed.y * 0.08 * (1 - current.solo), current.ry + spin + smoothed.x * 0.45 * (1 - current.solo * 0.6), 0);
+      container!.style.opacity = String(current.opacity * (1 - backdrop * 0.45));
 
-      // Subtle particle field rotation for depth
-      particleSystem.rotation.y = Math.sin(elapsed * 0.08) * 0.08;
+      camera.position.set(smoothed.x * 0.5, look - smoothed.y * 0.3, dist);
+      camera.lookAt(0, look, 0);
+
+      if (loaded && (introStarted || reduceMotion)) introTime += delta;
+      const progress = reduceMotion ? 1 : Math.min(introTime / 2.4, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      // the scan sweeps from below the feet to above the helmet, in world space
+      scan.uScan.value = stage.position.y - HEIGHT / 2 - 0.6 + eased * (HEIGHT + 2);
+      if (progress === 1) {
+        scan.uScan.value = 100;
+        ghosts.forEach((g) => (g.visible = false));
+      }
+      (ground.material as THREE.MeshBasicMaterial).opacity = eased;
+      haloUniforms.uOpacity.value = eased * (1 - current.solo * 0.6);
+      haloUniforms.uTime.value = elapsed;
+      emberUniforms.uTime.value = elapsed;
 
       renderer.render(scene, camera);
-    };
+    }
 
-    animate();
-
-    // Pause rendering when tab is hidden
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        cancelAnimationFrame(rafId);
-      } else {
-        clock.getDelta(); // consume stale delta so no jump
-        animate();
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    // ─── RESIZE HANDLING ─────────────────────────────────────────────────
-    const handleResize = () => {
+    const resize = () => {
+      isMobile = window.innerWidth < 768;
+      const ratio = Math.min(window.devicePixelRatio, isMobile ? 1.25 : 1.75);
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      emberUniforms.uScale.value = ratio;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(
-        Math.min(window.devicePixelRatio, window.innerWidth < 768 ? 1.0 : 1.5)
-      );
+      measure();
+      if (reduceMotion) draw(0);
     };
-    window.addEventListener("resize", handleResize);
+    resize();
+    window.addEventListener("resize", resize);
 
-    // ─── CLEANUP ─────────────────────────────────────────────────────────
+    const bodyObserver = new ResizeObserver(() => {
+      measure();
+      if (reduceMotion) draw(0);
+    });
+    bodyObserver.observe(document.body);
+
+    const clock = new THREE.Timer();
+    clock.connect(document); // no time jump after the tab was hidden
+    const redrawOnScroll = () => draw(0);
+    if (reduceMotion) {
+      window.addEventListener("scroll", redrawOnScroll, { passive: true });
+    } else {
+      renderer.setAnimationLoop((time) => {
+        clock.update(time);
+        draw(Math.min(clock.getDelta(), 0.05));
+      });
+    }
+
     return () => {
-      window.removeEventListener("resize", handleResize);
-      if (!isMobile) window.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      canvas.removeEventListener("webglcontextlost", handleContextLost);
-      canvas.removeEventListener("webglcontextrestored", handleContextRestored);
-      cancelAnimationFrame(rafId);
-      tl.scrollTrigger?.kill();
-      tl.kill();
-
+      disposed = true;
+      stopListening();
+      renderer.setAnimationLoop(null);
+      clock.dispose();
+      bodyObserver.disconnect();
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", redrawOnScroll);
+      window.removeEventListener("pointermove", handlePointer);
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("scroll", onScroll);
+      onUp();
+      (ground.material as THREE.MeshBasicMaterial).map?.dispose();
       scene.traverse((object) => {
+        if (object instanceof THREE.DirectionalLight) object.dispose();
         if (object instanceof THREE.Mesh || object instanceof THREE.Points) {
-          object.geometry?.dispose();
-          if (Array.isArray(object.material)) {
-            object.material.forEach((m) => m.dispose());
-          } else if (object.material) {
-            object.material.dispose();
-          }
+          object.geometry.dispose();
+          (object.material as THREE.Material).dispose();
         }
       });
-
-      if (containerRef.current && renderer.domElement.parentNode === containerRef.current) {
-        containerRef.current.removeChild(renderer.domElement);
-      }
-
+      ghostMaterial.dispose();
+      envTexture.dispose();
       renderer.dispose();
-      pGeo.dispose();
-      particlesMaterial.dispose();
-      hologramMaterial.dispose();
-      hologramSolidMaterial.dispose();
+      renderer.domElement.remove();
     };
   }, []);
 
   return (
-    <div
-      ref={containerRef}
-      className="fixed inset-0 z-0 pointer-events-none w-full h-[100dvh]"
-      style={{ background: "#000000" }}
-    />
+    <div className="fixed inset-0 z-0 pointer-events-none bg-[#020403]">
+      <div ref={containerRef} className="w-full h-full" />
+    </div>
   );
 }

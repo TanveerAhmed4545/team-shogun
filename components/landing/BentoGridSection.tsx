@@ -9,7 +9,6 @@ import {
 } from "framer-motion";
 import { Database } from "lucide-react";
 import Image from "next/image";
-import RevealOnScroll from "@/components/landing/RevealOnScroll";
 import { bentoServices } from "@/lib/landing-data";
 
 function Badge({ title }: { title: string }) {
@@ -45,9 +44,8 @@ function ServiceCard({ service }: ServiceCardProps) {
   };
 
   return (
-    <RevealOnScroll className="h-full">
+    <div data-gsap="service-card" className="h-full">
       <div
-        data-gsap="service-card"
         ref={ref}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
@@ -58,7 +56,7 @@ function ServiceCard({ service }: ServiceCardProps) {
           transition: "transform 350ms cubic-bezier(0.34, 1.56, 0.64, 1)",
           transformStyle: "preserve-3d",
         }}
-        className={`group relative h-full rounded-[2.5rem] border border-white/10 bg-card/60 backdrop-blur-xl overflow-hidden p-8 sm:p-10 flex flex-col justify-between hover:border-emerald-500/30 hover:shadow-2xl hover:shadow-emerald-500/[0.05] cursor-default`}
+        className={`spotlight group relative h-full rounded-[2.5rem] border border-white/10 bg-card/60 backdrop-blur-xl overflow-hidden p-8 sm:p-10 flex flex-col justify-between hover:border-emerald-500/30 hover:shadow-2xl hover:shadow-emerald-500/[0.05] cursor-default`}
       >
         <div className={`absolute inset-0 bg-gradient-to-br ${service.accent} opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none -z-10`} />
 
@@ -100,7 +98,7 @@ function ServiceCard({ service }: ServiceCardProps) {
           ))}
         </div>
       </div>
-    </RevealOnScroll>
+    </div>
   );
 }
 
@@ -126,14 +124,14 @@ export default function BentoGridSection() {
   };
 
   return (
-    <section data-gsap="services-section" id="services" className="py-24 sm:py-32 relative">
+    <section data-gsap="services-section" id="services" className="py-20 sm:py-28 relative">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div data-gsap="section-heading" className="text-left mb-16 sm:mb-20 max-w-3xl">
           <Badge title="Precision Engineering" />
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.04em] text-white leading-none mt-4">
             Digital Solutions Designed With <span className="text-emerald-400">Precision</span>
           </h2>
-          <p className="text-white/40 text-sm sm:text-base font-medium mt-4">
+          <p className="text-white/60 text-sm sm:text-base font-medium mt-4">
             Six specialisations. One agency. All built to an ultra-premium visual and technical standard.
           </p>
         </div>
@@ -157,11 +155,11 @@ export default function BentoGridSection() {
           </div>
 
           <div className="lg:col-span-12">
-            <RevealOnScroll className="h-full">
+            <div data-gsap="service-card" className="h-full">
               <div
                 onMouseMove={handleMouseMoveBento}
                 onMouseLeave={handleMouseLeaveBento}
-                className="group relative h-full rounded-[2rem] border border-white/10 bg-card/40 backdrop-blur-md overflow-hidden p-8 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-8 transition-all duration-300 hover:border-amber-500/20"
+                className="spotlight group relative h-full rounded-[2rem] border border-white/10 bg-card/40 backdrop-blur-md overflow-hidden p-8 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-8 transition-all duration-300 hover:border-amber-500/20"
               >
                 <div className="absolute inset-0 bg-gradient-to-r from-amber-500/[0.04] to-transparent pointer-events-none" />
                 
@@ -200,7 +198,7 @@ export default function BentoGridSection() {
                   </div>
                 </div>
               </div>
-            </RevealOnScroll>
+            </div>
           </div>
         </div>
       </div>

@@ -56,9 +56,9 @@ export default function TestimonialsSection() {
   const t = testimonials[current];
 
   return (
-    <section id="reviews" className="py-20 md:py-28 relative overflow-hidden">
+    <section id="reviews" className="py-20 sm:py-28 relative overflow-hidden">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
-        <div className="text-center max-w-2xl mx-auto mb-16">
+        <div data-gsap="section-heading" className="text-center max-w-2xl mx-auto mb-16">
           <div className="inline-flex items-center px-3 py-1 rounded-full text-[9px] font-black tracking-[0.2em] uppercase bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 mb-4">
             ⭐ Client Verification &amp; Reviews
           </div>

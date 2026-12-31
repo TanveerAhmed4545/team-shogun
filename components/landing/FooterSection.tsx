@@ -4,7 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 
 export default function FooterSection() {
   return (
-    <footer data-gsap="footer" className="relative w-full bg-transparent pt-32 overflow-hidden flex flex-col justify-end min-h-screen">
+    <footer data-gsap="footer" className="relative w-full bg-transparent pt-20 overflow-hidden flex flex-col">
       
       {/* Top Section - Minimalist Grid */}
       <div className="max-w-7xl mx-auto px-6 lg:px-8 w-full flex flex-col md:flex-row justify-between items-start gap-16 mb-24 relative z-10">
@@ -50,16 +50,34 @@ export default function FooterSection() {
         {/* Subtle gradient to anchor the text */}
         <div className="absolute bottom-0 w-full h-[50vh] bg-gradient-to-t from-black via-black/80 to-transparent pointer-events-none -z-10" />
         
-        <h1 
-          className="text-[22vw] leading-[0.75] font-black font-sans tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white/90 to-white/10 select-none mix-blend-overlay"
+        <div
+          aria-hidden="true"
+          className="text-[22vw] leading-[0.75] font-black font-sans tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white/30 to-white/0 select-none"
         >
           SHOGUN
-        </h1>
+        </div>
         
         <div className="w-full flex justify-between items-center px-6 lg:px-8 mt-4 text-[10px] font-mono text-white/30 uppercase tracking-widest">
           <span>© 2025 Team Shogun</span>
           <span>Managed by Tanveer Ahmed</span>
         </div>
+
+        {/* Credit required by the model's CC BY 4.0 licence */}
+        <p className="w-full px-6 lg:px-8 mt-3 text-[10px] font-mono text-white/40">
+          3D model{" "}
+          <a href="https://sketchfab.com/3d-models/shadowflame-samurai-03def921ed814b3a9de5c5962b86a45c" target="_blank" rel="noopener noreferrer" className="underline hover:text-emerald-400">
+            Shadowflame Samurai
+          </a>{" "}
+          by{" "}
+          <a href="https://sketchfab.com/dark_igorek" target="_blank" rel="noopener noreferrer" className="underline hover:text-emerald-400">
+            dark_igorek
+          </a>
+          , licensed{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline hover:text-emerald-400">
+            CC BY 4.0
+          </a>
+          . Materials and lighting modified.
+        </p>
       </div>
     </footer>
   );

@@ -1,7 +1,6 @@
 import React from "react";
 import Image from "next/image";
 import { Trophy, Users } from "lucide-react";
-import RevealOnScroll from "@/components/landing/RevealOnScroll";
 import ProgressBar from "@/components/landing/ProgressBar";
 
 function Badge({ title }: { title: string }) {
@@ -14,7 +13,7 @@ function Badge({ title }: { title: string }) {
 
 export default function MetricsSection() {
   return (
-    <section data-gsap="metrics-section" className="py-24 sm:py-32 relative bg-white/[0.005]">
+    <section data-gsap="metrics-section" className="py-20 sm:py-28 relative bg-white/[0.005]">
       <div className="absolute inset-0 pointer-events-none overflow-hidden -z-10">
         <div className="absolute top-[30%] left-[10%] w-[500px] h-[500px] bg-cyan-500/[0.02] blur-[150px] rounded-full" />
       </div>
@@ -25,14 +24,14 @@ export default function MetricsSection() {
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.04em] text-white leading-none mt-4">
             Ranked by Output. <span className="text-emerald-400">Driven by Results.</span>
           </h2>
-          <p className="text-white/40 text-sm sm:text-base font-medium mt-4">
+          <p className="text-white/60 text-sm sm:text-base font-medium mt-4">
             Tanveer Ahmed guides our team of engineers, operating systematically under real-time metrics tracking.
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
           <div className="lg:col-span-7 space-y-8">
-            <RevealOnScroll>
+            <div data-gsap="metrics-card">
               <div className="p-8 rounded-[2rem] border border-white/10 bg-card/40 backdrop-blur-md space-y-6">
                 <div className="flex items-center justify-between border-b border-white/[0.05] pb-4">
                   <h3 className="text-lg font-black tracking-tight text-white">
@@ -50,9 +49,9 @@ export default function MetricsSection() {
                   <ProgressBar label="Wix & Velo Development" percentage={12} color="bg-amber-500" />
                 </div>
               </div>
-            </RevealOnScroll>
+            </div>
 
-            <RevealOnScroll>
+            <div data-gsap="metrics-card">
               <div className="relative w-full aspect-[21/9] rounded-[2rem] border border-white/10 bg-card/60 shadow-2xl overflow-hidden p-1">
                 <div className="absolute inset-1 rounded-[1.8rem] overflow-hidden">
                   <Image
@@ -65,11 +64,11 @@ export default function MetricsSection() {
                   />
                 </div>
               </div>
-            </RevealOnScroll>
+            </div>
           </div>
 
-          <div data-gsap="metrics-card" className="lg:col-span-5 space-y-6">
-            <RevealOnScroll delay={0.1}>
+          <div className="lg:col-span-5 space-y-6">
+            <div data-gsap="metrics-card">
               <div className="p-8 rounded-[2rem] border border-white/10 bg-card/60 relative overflow-hidden group">
                 <div className="absolute inset-0 bg-gradient-to-tr from-emerald-500/[0.04] to-transparent pointer-events-none" />
                 
@@ -84,9 +83,9 @@ export default function MetricsSection() {
                   We never outsource. Every project is planned, structured, and visually engineered directly in-house by our platform experts.
                 </p>
               </div>
-            </RevealOnScroll>
+            </div>
 
-            <RevealOnScroll delay={0.2}>
+            <div data-gsap="metrics-card">
               <div className="p-8 rounded-[2rem] border border-white/10 bg-card/60 relative overflow-hidden group">
                 <div className="absolute inset-0 bg-gradient-to-tr from-cyan-500/[0.04] to-transparent pointer-events-none" />
                 
@@ -101,7 +100,7 @@ export default function MetricsSection() {
                   Clients matching invite criteria gain full access to the Command Center to trace development sprints, leaderboard tasks, and build logs.
                 </p>
               </div>
-            </RevealOnScroll>
+            </div>
           </div>
         </div>
       </div>

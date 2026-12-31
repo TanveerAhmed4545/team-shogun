@@ -68,14 +68,14 @@ export default function ProcessSection() {
   const [openStep, setOpenStep] = useState<number | null>(null);
 
   return (
-    <section data-gsap="process-section" id="process" className="py-24 sm:py-32 relative bg-white/[0.005]">
+    <section data-gsap="process-section" id="process" className="py-20 sm:py-28 relative bg-white/[0.005]">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div data-gsap="section-heading" className="text-left mb-16 sm:mb-20 max-w-3xl">
           <Badge title="Execution Roadmap" />
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.04em] text-white leading-none mt-4">
             From Idea to <span className="text-emerald-400">Premium Digital Experience</span>
           </h2>
-          <p className="text-white/40 text-sm sm:text-base font-medium mt-4">
+          <p className="text-white/60 text-sm sm:text-base font-medium mt-4">
             A structured, transparent engineering process focused on clarity, standard and timely launch.
           </p>
         </div>
@@ -87,7 +87,7 @@ export default function ProcessSection() {
               <div data-gsap="process-step" key={i}>
                 <button
                   onClick={() => setOpenStep(isOpen ? null : i)}
-                  className="w-full group relative flex items-center gap-6 p-6 rounded-2xl bg-card/40 border border-white/[0.05] hover:border-emerald-500/20 transition-all duration-300 text-left"
+                  className="spotlight w-full group relative flex items-center gap-6 p-6 rounded-2xl bg-card/40 border border-white/[0.05] hover:border-emerald-500/20 transition-all duration-300 text-left"
                   aria-expanded={isOpen}
                 >
                   {/* Step number */}

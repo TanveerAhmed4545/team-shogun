@@ -12,7 +12,7 @@ function Badge({ title }: { title: string }) {
 
 export function PlatformMarquee() {
   return (
-    <section data-gsap="marquee-section" className="py-16 relative bg-white/[0.04] backdrop-blur-md border-y border-white/[0.1] overflow-hidden select-none">
+    <section data-gsap="marquee-section" className="py-9 relative bg-black/40 backdrop-blur-md border-y border-white/[0.1] overflow-hidden select-none">
       <div className="max-w-7xl mx-auto px-6 lg:px-8 mb-8 flex items-center gap-6">
         <span className="text-[11px] font-black uppercase tracking-[0.3em] text-white/80 whitespace-nowrap drop-shadow-md">
           Supported Platforms & Technologies
@@ -45,14 +45,14 @@ export function PlatformMarquee() {
 
 export default function PlatformSection() {
   return (
-    <section data-gsap="platforms-section" id="platforms" className="py-24 sm:py-32 relative">
+    <section data-gsap="platforms-section" id="platforms" className="py-20 sm:py-28 relative">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div data-gsap="section-heading" className="text-left mb-16 sm:mb-20 max-w-3xl">
           <Badge title="Technology Ecosystem" />
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-[-0.04em] text-white leading-none mt-4">
             Built on the <span className="text-emerald-400">Right Platform</span> for Your Business
           </h2>
-          <p className="text-white/40 text-sm sm:text-base font-medium mt-4">
+          <p className="text-white/60 text-sm sm:text-base font-medium mt-4">
             We possess expert specialization in each platform, enabling custom liquid/JS code bypass of platform limitations.
           </p>
         </div>
@@ -60,7 +60,7 @@ export default function PlatformSection() {
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
           {platformExpertise.map((platform, i) => (
             <div data-gsap="platform-card" key={i} className="h-full">
-              <div className={`group platform-card-magnetic flex flex-col p-5 rounded-2xl border border-white/[0.05] bg-card/40 hover:bg-card/80 ${platform.border} transition-all duration-300 h-full relative overflow-hidden`}>
+              <div className={`spotlight group platform-card-magnetic flex flex-col p-5 rounded-2xl border border-white/[0.05] bg-card/40 hover:bg-card/80 ${platform.border} transition-all duration-300 h-full relative overflow-hidden`}>
                 <div className={`absolute top-0 right-0 w-16 h-16 rounded-full -mr-6 -mt-6 opacity-[0.03] ${platform.color.replace('text', 'bg')} blur-md pointer-events-none`} />
 
                 <div className={`w-9 h-9 rounded-xl ${platform.bg} flex items-center justify-center ${platform.color} group-hover:scale-105 transition-transform duration-200`}>

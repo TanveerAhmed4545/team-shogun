@@ -15,6 +15,7 @@ import FAQSection from "@/components/landing/FAQSection";
 import InteractiveCTA from "@/components/landing/InteractiveCTA";
 import FooterSection from "@/components/landing/FooterSection";
 import ThreeBackground from "@/components/landing/ThreeBackground";
+import TurntableSection from "@/components/landing/TurntableSection";
 
 export const metadata = {
   title: "Team Shogun | Premium Digital Solutions",
@@ -32,48 +33,53 @@ export default function Home() {
       {/* THREE.JS BACKGROUND FIXED BEHIND EVERYTHING */}
       <ThreeBackground />
 
-      {/* CONTENT WITH TRANSPARENT BACKGROUNDS TO SHOW 3D */}
-      <div className="min-h-[100dvh] text-foreground selection:bg-emerald-500/30 overflow-x-hidden relative font-sans">
+      {/* CONTENT: each data-stage block tells the 3D scene how to pose */}
+      <div className="min-h-[100dvh] text-foreground selection:bg-emerald-500/30 overflow-x-clip relative font-sans">
+        <div data-stage="hero" className="touch-pan-y">
+          <HeroSection3D />
+        </div>
 
-        <HeroSection3D />
+        <div data-stage="turn" className="relative z-10 w-full touch-pan-y">
+          <TurntableSection />
+        </div>
 
-        <div className="relative z-10 w-full mt-12 md:mt-20">
+        <div data-stage="marquee" className="relative z-10 w-full">
           <PlatformMarquee />
         </div>
 
-        <div className="relative z-10 w-full mt-16 md:mt-24 bg-gradient-to-b from-transparent via-black/75 to-transparent py-16 md:py-24">
+        <div data-stage="services" className="relative z-10 w-full">
           <BentoGridSection />
         </div>
 
-        <div className="relative z-10 w-full mt-16 md:mt-24 bg-gradient-to-b from-transparent via-black/75 to-transparent py-16 md:py-24">
+        <div data-stage="process" className="relative z-10 w-full">
           <ProcessSection />
         </div>
 
-        <div className="relative z-10 w-full mt-16 md:mt-24 bg-gradient-to-b from-transparent via-black/75 to-transparent py-16 md:py-24">
+        <div data-stage="platforms" className="relative z-10 w-full">
           <PlatformSection />
         </div>
 
-        <div className="relative z-10 w-full mt-16 md:mt-24 bg-gradient-to-b from-transparent via-black/75 to-transparent py-16 md:py-24">
+        <div data-stage="work" className="relative z-10 w-full">
           <ProjectsSection />
         </div>
 
-        <div className="relative z-10 w-full mt-16 md:mt-24 bg-gradient-to-b from-transparent via-black/75 to-transparent py-16 md:py-24">
+        <div data-stage="showcase" className="relative z-10 w-full">
           <ShowcaseSection />
         </div>
 
-        <div className="relative z-10 w-full mt-16 md:mt-24 bg-gradient-to-b from-transparent via-black/75 to-transparent py-16 md:py-24">
+        <div data-stage="metrics" className="relative z-10 w-full">
           <MetricsSection />
         </div>
 
-        <div className="relative z-10 w-full mt-16 md:mt-24 bg-gradient-to-b from-transparent via-black/75 to-transparent py-16 md:py-24">
+        <div data-stage="testimonials" className="relative z-10 w-full">
           <TestimonialsSection />
         </div>
 
-        <div className="relative z-10 w-full mt-16 md:mt-24 bg-gradient-to-b from-transparent via-black/75 to-transparent py-16 md:py-24">
+        <div data-stage="faq" className="relative z-10 w-full">
           <FAQSection />
         </div>
 
-        <div className="relative z-10 w-full mt-16 md:mt-24 border-t border-white/5 bg-black/95 backdrop-blur-3xl pt-16 md:pt-20">
+        <div data-stage="contact" className="relative z-10 w-full border-t border-white/5 bg-gradient-to-b from-transparent via-black/40 to-black">
           <InteractiveCTA />
           <FooterSection />
         </div>
