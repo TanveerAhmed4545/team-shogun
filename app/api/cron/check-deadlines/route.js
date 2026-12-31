@@ -10,7 +10,7 @@ export async function GET(req) {
   try {
     // 1. Security check
     const authHeader = req.headers.get('authorization');
-    if (authHeader !== `Bearer ${config.CRON_SECRET}`) {
+    if (!config.CRON_SECRET || authHeader !== `Bearer ${config.CRON_SECRET}`) {
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
 

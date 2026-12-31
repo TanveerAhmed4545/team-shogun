@@ -4,17 +4,29 @@ import { authOptions } from "@/lib/auth";
 import dbConnect from "@/lib/db";
 import Message from "@/models/Message";
 import Project from "@/models/Project";
+import mongoose from "mongoose";
+import { z } from "zod";
+import access from "@/lib/access.cjs";
+
+const messageSchema = z.object({
+  projectId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), "Invalid project ID"),
+  content: z.string().trim().max(5000).default(""),
+  attachments: z
+    .array(z.object({ url: z.url({ protocol: /^https$/ }), name: z.string().max(200), type: z.string().max(100) }))
+    .max(4)
+    .default([]),
+}).refine((message) => message.content || message.attachments.length, "Message is empty");
 
 export async function GET(req) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session) return ApiResponse.unauthorized();
+    if (!session || session.user.status !== "active") return ApiResponse.unauthorized();
 
     const { searchParams } = new URL(req.url);
     const projectId = searchParams.get("projectId");
 
-    if (!projectId) {
-      return ApiResponse.error("Project ID is required");
+    if (!projectId || !mongoose.Types.ObjectId.isValid(projectId)) {
+      return ApiResponse.badRequest("A valid project ID is required");
     }
 
     await dbConnect();
@@ -23,7 +35,7 @@ export async function GET(req) {
     const project = await Project.findById(projectId);
     if (!project) return ApiResponse.notFound("Project not found");
     
-    // Restrict access if necessary (Optional, assuming team members have access)
+    if (!access.isProjectMember(project, session.user)) return ApiResponse.forbidden("You are not part of this project");
 
     const messages = await Message.find({ projectId }).sort({ createdAt: 1 });
     
@@ -37,19 +49,18 @@ export async function GET(req) {
 export async function POST(req) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session) return ApiResponse.unauthorized();
+    if (!session || session.user.status !== "active") return ApiResponse.unauthorized();
 
-    const data = await req.json();
-    const { projectId, content, attachments } = data;
-
-    if (!projectId || !content) {
-      return ApiResponse.error("Project ID and content are required");
-    }
+    const parsed = messageSchema.safeParse(await req.json());
+    if (!parsed.success) return ApiResponse.badRequest(parsed.error.issues[0].message);
+    const { projectId, content, attachments } = parsed.data;
 
     await dbConnect();
     
     const project = await Project.findById(projectId);
     if (!project) return ApiResponse.notFound("Project not found");
+
+    if (!access.isProjectMember(project, session.user)) return ApiResponse.forbidden("You are not part of this project");
 
     const message = await Message.create({
       projectId,
@@ -58,8 +69,8 @@ export async function POST(req) {
         name: session.user.name,
         avatar: session.user.avatar || "",
       },
-      content,
-      attachments: attachments || [],
+      content: content || attachments[0].name, // the model requires text
+      attachments,
     });
 
     // Emitting real-time event through our standalone socket server

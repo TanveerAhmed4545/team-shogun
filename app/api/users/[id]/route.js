@@ -2,6 +2,8 @@ import { userService } from "@/lib/services/user.service";
 import { ApiResponse } from "@/lib/utils/api-response";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
+import { pickUserFields } from "@/lib/permissions";
+import { emitSocketEvent } from "@/lib/socket-emitter";
 
 export const dynamic = "force-dynamic";
 
@@ -57,21 +59,18 @@ export async function PUT(req, { params }) {
 
     const { id } = await params;
 
-    // Real-time Role Verification (Resilient check)
-    const currentUser = await userService.getUserById(session.user.id);
-    const isActuallyAdmin = currentUser?.role === "admin" || session.user.role === "admin";
-
-    if (!isActuallyAdmin && session.user.id !== id) {
+    if (session.user.role !== "admin" && session.user.id !== id) {
       return ApiResponse.forbidden();
     }
 
-    const data = await req.json();
-    if (data.password) delete data.password;
+    const isAdmin = session.user.role === "admin";
+    const data = pickUserFields(await req.json(), { isAdmin });
 
-    // Security: Only admins can change role or status
-    if (!isActuallyAdmin) {
-      delete data.role;
-      delete data.status;
+    if (data.name !== undefined) {
+      const name = String(data.name).trim();
+      if (name.length < 2 || name.length > 50) return ApiResponse.badRequest("Name must be 2 to 50 characters");
+      if (await userService.isNameTaken(name, id)) return ApiResponse.badRequest("That name is already taken");
+      data.name = name;
     }
 
     // If role or status changes, force a logout for the target user
@@ -81,11 +80,11 @@ export async function PUT(req, { params }) {
 
     const user = await userService.updateUser(id, data);
     if (!user) return ApiResponse.notFound("User not found");
+    if (data.role || data.status) await emitSocketEvent(`user-${id}`, "force-disconnect");
 
     // Log Activity & Trigger Pusher [rt-event-trigger]
     try {
       const { activityService } = await import("@/lib/services/activity.service");
-      const { emitSocketEvent } = await import("@/lib/socket-emitter");
       
       let action = "updated profile";
       if (data.role) action = `changed role to ${data.role}`;
@@ -153,11 +152,11 @@ export async function DELETE(req, { params }) {
     const { id } = await params;
     const user = await userService.deleteUser(id);
     if (!user) return ApiResponse.notFound("User not found");
+    await emitSocketEvent(`user-${id}`, "force-disconnect");
 
     // Log Activity & Trigger Pusher [rt-event-trigger]
     try {
       const { activityService } = await import("@/lib/services/activity.service");
-      const { emitSocketEvent } = await import("@/lib/socket-emitter");
 
       await activityService.logActivity({
         userId: session.user.id,

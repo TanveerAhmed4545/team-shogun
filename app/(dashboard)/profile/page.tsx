@@ -97,7 +97,7 @@ export default function ProfilePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updatedProfile),
       });
-      if (!res.ok) throw new Error("Save failed");
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.message || "Failed to save profile");
       return updatedProfile;
     },
     onSuccess: (updatedProfile) => {
@@ -111,7 +111,7 @@ export default function ProfilePage() {
         }
       });
     },
-    onError: () => toast.error("Failed to save profile"),
+    onError: (error: Error) => toast.error(error.message),
   });
 
   // Mutation for Image Upload [mut-loading-states]

@@ -23,6 +23,11 @@ import { useNotifications } from "@/hooks/useNotifications";
 
 export function DashboardHeader() {
   const { data: session, update } = useSession();
+
+  // The account behind this login was removed
+  useEffect(() => {
+    if ((session?.user as any)?.status === "deleted") signOut({ callbackUrl: "/login" });
+  }, [session]);
   const { setMobileOpen } = useSidebar();
   const { notifications, unreadCount, markAsRead } = useNotifications();
 

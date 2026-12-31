@@ -7,6 +7,8 @@ import Activity from "@/models/Activity";
 import { emitSocketEvent } from "@/lib/socket-emitter";
 import { checkRateLimit } from "@/lib/utils/rate-limit";
 import mongoose from "mongoose";
+import access from "@/lib/access.cjs";
+import { pickProjectFields } from "@/lib/permissions";
 import { z } from "zod";
 
 const updateSchema = z.object({
@@ -71,11 +73,9 @@ export async function PUT(req, { params }) {
     }
 
     const isAdmin = session.user.role === "admin";
-    const isDeveloper = existingProject.developer?.id?.toString() === session.user.id || 
-                       (existingProject.developer?.name && existingProject.developer.name === session.user.name);
     const isCreator = existingProject.createdBy?.toString() === session.user.id;
 
-    if (!isAdmin && !isDeveloper && !isCreator) {
+    if (!access.isProjectMember(existingProject, session.user)) {
       return NextResponse.json({ message: "Forbidden: You do not have permission to edit this project." }, { status: 403 });
     }
 
@@ -90,12 +90,13 @@ export async function PUT(req, { params }) {
     // Validate input payload
     const parsed = updateSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ message: parsed.error.errors[0].message }, { status: 400 });
+      return NextResponse.json({ message: parsed.error.issues[0].message }, { status: 400 });
     }
 
-    const data = parsed.data;
+    const data = pickProjectFields(parsed.data, { isAdmin, isCreator });
 
-    // Look up developer ID if name is provided
+    // The developer's ID always comes from our own database, never from the request
+    if (data.developer) data.developer = { name: data.developer.name || "" };
     if (data.developer?.name) {
       const User = (await import("@/models/User")).default;
       const dev = await User.findOne({ name: data.developer.name });

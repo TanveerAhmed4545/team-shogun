@@ -29,14 +29,19 @@ const seedDatabase = async () => {
     console.log("✅ Connected successfully!");
 
     // 1. Ensure Admin User Exists
-    const adminEmail = "tanveer8507@gmail.com";
+    const adminEmail = process.env.SEED_ADMIN_EMAIL?.toLowerCase().trim();
+    const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+    if (!adminEmail || !adminPassword || adminPassword.length < 12) {
+      console.error("❌ Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD (12+ characters) for this run.");
+      process.exit(1);
+    }
     const existingAdmin = await User.findOne({ email: adminEmail });
 
     if (!existingAdmin) {
       console.log(`🚀 Creating default admin: ${adminEmail}`);
-      const hashedPassword = await bcrypt.hash("123456", 10);
+      const hashedPassword = await bcrypt.hash(adminPassword, 12);
       await User.create({
-        name: "Tanveer Ahmed",
+        name: "Admin",
         email: adminEmail,
         password: hashedPassword,
         role: "admin",

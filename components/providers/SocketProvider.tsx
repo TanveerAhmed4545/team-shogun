@@ -22,11 +22,15 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const { data: session } = useSession();
+  const user = session?.user as { id?: string; role?: string; status?: string } | undefined;
+  // reconnect only when the identity or its rights change, not on every session refresh
+  const identity = user?.status === "active" ? `${user.id}:${user.role}` : null;
 
   useEffect(() => {
+    if (!identity) return;
     const isDev = process.env.NODE_ENV === "development";
     const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL;
-    
+
     // In production, only connect if a custom socket URL is explicitly provided.
     // This prevents "localhost:4000" connection errors on Vercel.
     if (!isDev && !socketUrl) {
@@ -34,39 +38,27 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       return;
     }
 
-    const finalUrl = socketUrl || "http://localhost:4000";
-    
-    const socketInstance = new (ClientIO as any)(finalUrl, {
+    const socketInstance = new (ClientIO as any)(socketUrl || "http://localhost:4000", {
       transports: ["websocket", "polling"],
       reconnectionAttempts: 5,
+      // a fresh ticket for every (re)connection; the server decides which rooms it gets
+      auth: (send: (data: object) => void) => {
+        fetch("/api/socket-token", { cache: "no-store" })
+          .then((res) => (res.ok ? res.json() : {}))
+          .then(send)
+          .catch(() => send({}));
+      },
     });
 
-    socketInstance.on("connect", () => {
-      setIsConnected(true);
-      
-      // If user is logged in, join their private room
-      if (session?.user) {
-        socketInstance.emit("join_user", (session.user as any).id || (session.user as any)._id);
-      }
-      // Always join legacy channels for compatibility
-      socketInstance.emit("join_channel", "projects-channel");
-      socketInstance.emit("join_channel", "team-channel");
-      
-      if ((session?.user as any)?.role === "admin") {
-        socketInstance.emit("join_channel", "admin-channel");
-      }
-    });
-
-    socketInstance.on("disconnect", () => {
-      setIsConnected(false);
-    });
+    socketInstance.on("connect", () => setIsConnected(true));
+    socketInstance.on("disconnect", () => setIsConnected(false));
 
     setSocket(socketInstance);
 
     return () => {
       socketInstance.disconnect();
     };
-  }, [session]);
+  }, [identity]);
 
   return (
     <SocketContext.Provider value={{ socket, isConnected }}>

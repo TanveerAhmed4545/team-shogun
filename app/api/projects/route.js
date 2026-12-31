@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import User from "@/models/User";
 import { z } from "zod";
+import { pickProjectFields } from "@/lib/permissions";
 
 const projectSchema = z.object({
   clientName: z.string().min(2, "Client name is required").max(100),
@@ -69,10 +70,19 @@ export async function POST(req) {
     // Validate input payload
     const parsed = projectSchema.safeParse(body);
     if (!parsed.success) {
-      return ApiResponse.error(parsed.error.errors[0].message, 400);
+      return ApiResponse.error(parsed.error.issues[0].message, 400);
     }
     
-    const data = parsed.data;
+    const isAdmin = session.user.role === "admin";
+    const data = pickProjectFields(parsed.data, { isAdmin, isCreator: true });
+    if (isAdmin) {
+      const name = data.developer?.name || "";
+      const developer = name ? await User.findOne({ name }) : null;
+      data.developer = { name, ...(developer && { id: developer._id }) };
+    } else {
+      // members can only open orders for themselves
+      data.developer = { id: session.user.id, name: session.user.name };
+    }
     const project = await projectService.createProject(data, session.user);
 
     return ApiResponse.success(project, "Project created successfully", 201);

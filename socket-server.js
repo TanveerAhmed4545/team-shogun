@@ -2,91 +2,86 @@ require('dotenv').config({ path: '.env.local' });
 const express = require('express');
 const { createServer } = require('http');
 const { Server } = require('socket.io');
-const cors = require('cors');
+const mongoose = require('mongoose');
+const { isProjectMember, readSocketTicket, emitKey, sameText } = require('./lib/access.cjs');
+
+if (!emitKey() || !process.env.MONGODB_URI) {
+  console.error('Socket server needs NEXTAUTH_SECRET (or SOCKET_SECRET) and MONGODB_URI.');
+  process.exit(1);
+}
+mongoose.connect(process.env.MONGODB_URI).catch((error) => console.error('MongoDB connection failed:', error.message));
+
+const findById = (collection, id) =>
+  mongoose.isValidObjectId(id)
+    ? mongoose.connection.collection(collection).findOne({ _id: new mongoose.Types.ObjectId(String(id)) })
+    : null;
+
+// Only the website may open a browser connection
+const allowedOrigins = [process.env.NEXTAUTH_URL, ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:3000'])]
+  .filter(Boolean)
+  .map((url) => new URL(url).origin);
 
 const app = express();
-app.use(cors());
 app.use(express.json());
 
 const httpServer = createServer(app);
-
 const io = new Server(httpServer, {
-  cors: {
-    origin: "*",
-    methods: ["GET", "POST"],
-    credentials: true
-  },
-  allowEIO3: true // Support older clients if any
+  cors: { origin: allowedOrigins, methods: ['GET', 'POST'] },
+});
+
+// Every connection must prove who it is; role and status come from the database
+io.use(async (socket, next) => {
+  try {
+    const ticket = readSocketTicket(socket.handshake.auth?.token);
+    const user = ticket && (await findById('users', ticket.id));
+    if (!user || user.status !== 'active') return next(new Error('Unauthorized'));
+    socket.data.user = { id: ticket.id, name: user.name, role: user.role };
+    next();
+  } catch {
+    next(new Error('Unauthorized'));
+  }
 });
 
 io.on('connection', (socket) => {
-  console.log(`User connected: ${socket.id}`);
+  const { user } = socket.data;
 
-  // Join a specific user room for private notifications
-  socket.on('join_user', (userId) => {
-    socket.join(`user-${userId}`);
-    console.log(`Socket ${socket.id} joined user-${userId}`);
-  });
+  // The server chooses the rooms; the browser cannot ask for someone else's
+  socket.join([`user-${user.id}`, 'projects-channel', 'team-channel']);
+  if (user.role === 'admin') socket.join('admin-channel');
 
-  // Join specific channels
-  socket.on('join_channel', (channel) => {
-    socket.join(channel);
-    console.log(`Socket ${socket.id} joined channel: ${channel}`);
+  socket.on('join_chat', async (projectId) => {
+    try {
+      if (isProjectMember(await findById('projects', projectId), user)) socket.join(`chat-${projectId}`);
+    } catch (error) {
+      console.error('join_chat failed:', error.message);
+    }
   });
+  socket.on('leave_chat', (projectId) => socket.leave(`chat-${projectId}`));
 
-  socket.on('join_project', (projectId) => {
-    socket.join(`project-${projectId}`);
-    console.log(`Socket ${socket.id} joined project-${projectId}`);
-  });
-
-  // Chat Rooms
-  socket.on('join_chat', (projectId) => {
-    socket.join(`chat-${projectId}`);
-    console.log(`Socket ${socket.id} joined chat-${projectId}`);
-  });
-
-  socket.on('leave_chat', (projectId) => {
-    socket.leave(`chat-${projectId}`);
-    console.log(`Socket ${socket.id} left chat-${projectId}`);
-  });
-
-  // Typing indicators
-  socket.on('typing', ({ projectId, userName }) => {
-    socket.to(`chat-${projectId}`).emit('user_typing', { userName });
-  });
-
-  socket.on('stop_typing', ({ projectId, userName }) => {
-    socket.to(`chat-${projectId}`).emit('user_stop_typing', { userName });
-  });
-
-  socket.on('disconnect', () => {
-    console.log(`User disconnected: ${socket.id}`);
-  });
+  const typing = (event) => (payload) => {
+    const room = `chat-${payload?.projectId}`;
+    if (socket.rooms.has(room)) socket.to(room).emit(event, { userName: user.name });
+  };
+  socket.on('typing', typing('user_typing'));
+  socket.on('stop_typing', typing('user_stop_typing'));
 });
 
-// REST endpoint for Next.js API to trigger socket events
+// Used by the Next.js server to push events
 app.post('/emit', (req, res) => {
-  const secret = process.env.NEXTAUTH_SECRET || process.env.CRON_SECRET;
-  if (secret) {
-    const authHeader = req.headers.authorization;
-    if (authHeader !== `Bearer ${secret}`) {
-      return res.status(401).json({ error: 'Unauthorized emit attempt' });
-    }
+  if (!sameText(req.headers.authorization || '', `Bearer ${emitKey()}`)) {
+    return res.status(401).json({ error: 'Unauthorized emit attempt' });
   }
 
-  const { channel, event, data } = req.body;
-  
+  const { channel, event, data } = req.body || {};
   if (!channel || !event) {
     return res.status(400).json({ error: 'Channel and event are required' });
   }
 
-  // Example: POST /emit { channel: 'dashboard-channel', event: 'project-updated', data: { id: 1 } }
-  io.to(channel).emit(event, data);
+  // Role or status changed: drop the user's connections so rooms are decided again
+  if (event === 'force-disconnect') io.in(channel).disconnectSockets(true);
+  else io.to(channel).emit(event, data);
   res.status(200).json({ success: true });
 });
 
 const PORT = process.env.SOCKET_PORT || 4000;
-
-httpServer.listen(PORT, () => {
-  console.log(`🚀 Socket.io Server running on port ${PORT}`);
-});
+httpServer.listen(PORT, () => console.log(`🚀 Socket.io Server running on port ${PORT}`));
