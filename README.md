@@ -2,7 +2,7 @@
 
 A web app for running a Fiverr agency team: track orders, deadlines, developers and revenue in one place, behind a 3D animated landing page.
 
-**Created by Tanveer Ahmed**
+**Created by Tanveer Ahmed** · [Live site](https://team-shogun.vercel.app)
 
 <p align="center">
   <img src="design-previews/hero.jpg" alt="The 3D samurai used on the landing page" width="360" />
@@ -29,7 +29,7 @@ A web app for running a Fiverr agency team: track orders, deadlines, developers 
 **Team**
 - Sign-up with admin approval
 - Leaderboard, profiles and monthly revenue targets
-- Notifications in the app, plus deadline alerts by app and email at 72 and 24 hours to the assigned developer and all admins; each person can switch them off in Settings
+- Notifications in the app, plus deadline alerts by app and email at 72 and 24 hours to the assigned developer and all active admins (including warnings for orders with no developer or a suspended one); each person can switch them off in Settings
 - Activity log for admins
 
 ## Tech stack
