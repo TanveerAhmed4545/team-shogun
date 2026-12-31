@@ -126,7 +126,7 @@ This starts the app at [localhost:3000](http://localhost:3000) and the socket se
 
 ## Who can do what
 
-New accounts stay **pending** until an admin approves them.
+New accounts are **pending** and cannot sign in until an admin approves them.
 
 | Action | Admin | Order creator | Assigned developer | Other active members |
 | :--- | :---: | :---: | :---: | :---: |
@@ -136,6 +136,7 @@ New accounts stay **pending** until an admin approves them.
 | Change the order value | ✅ | ✅ | ❌ | ❌ |
 | Assign a developer, set stars | ✅ | ❌ | ❌ | ❌ |
 | Delete an order | ✅ | ✅ | ❌ | ❌ |
+| Receive deadline alerts for the order | ❌ | ❌ | ✅ | ❌ |
 | Manage team, targets and activity log | ✅ | ❌ | ❌ | ❌ |
 
 Orders created by members are always assigned to themselves.
