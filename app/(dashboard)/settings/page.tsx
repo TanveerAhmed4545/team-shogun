@@ -162,8 +162,8 @@ export default function SettingsPage() {
                           
                           <div className="space-y-3">
                             {[
-                              { label: "Email Notifications", key: "emailNotifications", desc: "Receive daily summaries and critical alerts via email." },
-                              { label: "Deadline Alerts", key: "deadlineAlerts", desc: "Get warned 24h before a project deadline expires." },
+                              { label: "Email Notifications", key: "emailNotifications", desc: "Also send my deadline alerts by email." },
+                              { label: "Deadline Alerts", key: "deadlineAlerts", desc: "Warn me 72 and 24 hours before a deadline. Admins are warned about every order." },
                             ].map((item) => {
                               const isEnabled = preferences[item.key as keyof typeof preferences];
                               return (

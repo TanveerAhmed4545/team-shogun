@@ -29,7 +29,7 @@ A web app for running a Fiverr agency team: track orders, deadlines, developers 
 **Team**
 - Sign-up with admin approval
 - Leaderboard, profiles and monthly revenue targets
-- Notifications in the app, plus deadline emails to the assigned developer at 72 and 24 hours
+- Notifications in the app, plus deadline alerts by app and email at 72 and 24 hours to the assigned developer and all admins; each person can switch them off in Settings
 - Activity log for admins
 
 ## Tech stack
@@ -136,7 +136,7 @@ New accounts are **pending** and cannot sign in until an admin approves them.
 | Change the order value | ✅ | ✅ | ❌ | ❌ |
 | Assign a developer, set stars | ✅ | ❌ | ❌ | ❌ |
 | Delete an order | ✅ | ✅ | ❌ | ❌ |
-| Receive deadline alerts for the order | ❌ | ❌ | ✅ | ❌ |
+| Receive deadline alerts for the order | ✅ | ❌ | ✅ | ❌ |
 | Manage team, targets and activity log | ✅ | ❌ | ❌ | ❌ |
 
 Orders created by members are always assigned to themselves.

@@ -4,7 +4,11 @@ import Project from "@/models/Project";
 import User from "@/models/User";
 import Notification from "@/models/Notification";
 import { emailService } from "@/lib/services/email.service";
+import { emitSocketEvent } from "@/lib/socket-emitter";
 import { config } from "@/lib/config";
+
+// Alerts are on unless the person switched them off in Settings
+const wants = (user, preference) => user.preferences?.[preference] !== false;
 
 export async function GET(req) {
   try {
@@ -33,53 +37,53 @@ export async function GET(req) {
       return NextResponse.json({ message: "No new deadlines to process." }, { status: 200 });
     }
 
+    const people = await User.find({ status: "active" }).select("name email role preferences");
+
     let count = 0;
     for (const project of projects) {
+      const isCritical = project.deadline <= in24h;
       const hoursLeft = Math.round((project.deadline.getTime() - now.getTime()) / (1000 * 60 * 60));
-      let alertType = "";
+      const urgency = isCritical ? "🔥 CRITICAL" : "⚠️ WARNING";
 
-      if (hoursLeft <= 24 && !project.notified24h) {
-        alertType = "24h";
-        project.notified24h = true;
-        project.notified72h = true; // Also mark 72h as done if we missed it
-      } else if (hoursLeft <= 72 && !project.notified72h) {
-        alertType = "72h";
-        project.notified72h = true;
-      }
+      // Older orders only store the developer's name
+      const developerId = project.developer?.id && String(project.developer.id);
+      const developer = people.find((user) =>
+        developerId ? String(user._id) === developerId : project.developer?.name && user.name === project.developer.name
+      );
 
-      if (alertType) {
-        if (project.developer?.id || project.developer?.name) {
-          const developer = await User.findOne({ 
-            $or: [{ _id: project.developer.id }, { name: project.developer.name }] 
+      // The assigned developer and every admin; an admin who is the developer is told once
+      const recipients = people.filter(
+        (user) => (user === developer || user.role === "admin") && wants(user, "deadlineAlerts")
+      );
+
+      await Promise.all(
+        recipients.map(async (user) => {
+          const assignedTo = user === developer ? "you" : project.developer?.name || "nobody yet";
+          const notification = await Notification.create({
+            userId: user._id,
+            title: `${urgency}: Deadline Approaching`,
+            message: `Order ${project.orderId} is due in ${hoursLeft} hours. Assigned to ${assignedTo}.`,
+            type: "deadline",
+            link: "/projects",
           });
-          
-          if (developer) {
-            // 1. Create Notification
-            await Notification.create({
-              userId: developer._id,
-              title: `${alertType === "24h" ? "🔥 CRITICAL" : "⚠️ WARNING"}: Deadline Approaching`,
-              message: `Order ${project.orderId} is due in ${hoursLeft} hours. Please ensure delivery.`,
-              type: "deadline",
-              link: "/projects"
-            });
+          await emitSocketEvent(`user-${user._id}`, "notification-received", notification);
 
-            // 2. Send Email for both stages
-            if (developer.email) {
-              const urgency = alertType === "24h" ? "🔥 CRITICAL" : "⚠️ WARNING";
-              await emailService.sendDeadlineEmail(
-                developer.email, 
-                developer.name, 
-                project.orderId, 
-                project.deadline,
-                urgency
-              ).catch(e => console.error("Email failed:", e));
-            }
-            
-            await project.save();
-            count++;
+          if (user.email && wants(user, "emailNotifications")) {
+            await emailService.sendDeadlineEmail({
+              to: user.email,
+              name: user.name,
+              orderId: project.orderId,
+              deadline: project.deadline,
+              assignedTo,
+              isCritical,
+            });
           }
-        }
-      }
+        })
+      );
+
+      // A 24h alert also replaces a missed 72h one
+      await Project.updateOne({ _id: project._id }, { notified72h: true, ...(isCritical && { notified24h: true }) });
+      count++;
     }
 
     return NextResponse.json({ 
