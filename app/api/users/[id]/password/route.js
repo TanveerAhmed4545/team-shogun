@@ -19,7 +19,7 @@ export async function PUT(req, { params }) {
     }
 
     // Rate limiting: max 5 attempts per 15 minutes per user
-    const isAllowed = checkRateLimit(`pwd_change_${session.user.id}`, 5, 15 * 60 * 1000);
+    const isAllowed = await checkRateLimit(`pwd_change_${session.user.id}`, 5, 15 * 60 * 1000);
     if (!isAllowed) {
       return NextResponse.json({ message: "Too many password attempts. Try again in 15 minutes." }, { status: 429 });
     }
@@ -31,8 +31,8 @@ export async function PUT(req, { params }) {
       return NextResponse.json({ message: "All fields are required" }, { status: 400 });
     }
 
-    if (newPassword.length < 6) {
-      return NextResponse.json({ message: "Password must be at least 6 characters" }, { status: 400 });
+    if (typeof newPassword !== "string" || typeof currentPassword !== "string" || newPassword.length < 10 || newPassword.length > 72) {
+      return NextResponse.json({ message: "Password must be 10 to 72 characters" }, { status: 400 });
     }
 
     const user = await User.findById(id);

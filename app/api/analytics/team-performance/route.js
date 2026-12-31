@@ -138,6 +138,6 @@ export async function GET() {
     });
   } catch (error) {
     console.error("Performance API Error:", error);
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, message: "Could not load team performance" }, { status: 500 });
   }
 }

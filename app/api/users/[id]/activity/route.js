@@ -38,6 +38,6 @@ export async function GET(req, { params }) {
     });
   } catch (error) {
     console.error("Activity API Error:", error);
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, message: "Could not load activity" }, { status: 500 });
   }
 }

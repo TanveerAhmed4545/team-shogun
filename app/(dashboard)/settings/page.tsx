@@ -86,7 +86,7 @@ export default function SettingsPage() {
   const handlePasswordChange = () => {
     if (!passwords.current || !passwords.newPass) return toast.error("All fields are required");
     if (passwords.newPass !== passwords.confirm) return toast.error("Passwords do not match");
-    if (passwords.newPass.length < 6) return toast.error("Password must be at least 6 characters");
+    if (passwords.newPass.length < 10) return toast.error("Password must be at least 10 characters");
     
     passwordMutation.mutate({ currentPassword: passwords.current, newPassword: passwords.newPass });
   };

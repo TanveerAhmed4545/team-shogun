@@ -28,6 +28,7 @@ export async function GET() {
       return NextResponse.json({ status: "error", message: "Database connection failed" }, { status: 500 });
     }
   } catch (error) {
-    return NextResponse.json({ status: "error", message: error.message }, { status: 500 });
+    console.error("Health check failed:", error);
+    return NextResponse.json({ status: "error", message: "Database connection failed" }, { status: 500 });
   }
 }

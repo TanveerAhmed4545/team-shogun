@@ -1,12 +1,12 @@
 import { authService } from "@/lib/services/auth.service";
 import { registerSchema } from "@/lib/validations/auth.schema";
 import { ApiResponse } from "@/lib/utils/api-response";
-import { checkRateLimit } from "@/lib/utils/rate-limit";
+import { checkRateLimit, clientIp } from "@/lib/utils/rate-limit";
 
 export async function POST(req) {
   try {
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0] || req.headers.get("x-real-ip") || "unknown";
-    const isAllowed = checkRateLimit(`register_${ip}`, 5, 60000);
+    const ip = clientIp(req.headers);
+    const isAllowed = await checkRateLimit(`register_${ip}`, 5, 60000);
     if (!isAllowed) {
       return ApiResponse.error("Too many registration attempts. Please try again later.", 429);
     }

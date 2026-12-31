@@ -1,13 +1,29 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV === "development";
+const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL || (isDev ? "http://localhost:4000" : "");
+const socketSources = socketUrl ? `${new URL(socketUrl).origin} ${new URL(socketUrl).origin.replace(/^http/, "ws")}` : "";
+
+// What the browser may load. Pages are prerendered, so inline scripts cannot carry a nonce.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data: https://*.ibb.co",
+  "font-src 'self' data:",
+  `connect-src 'self' blob: data: ${socketSources}${isDev ? " ws:" : ""}`.trim(),
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   // Compress all responses with Brotli/gzip
   compress: true,
   // Remove X-Powered-By header
   poweredByHeader: false,
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   images: {
     // Auto-convert to AVIF first (50% smaller than WebP), fall back to WebP
     formats: ["image/avif", "image/webp"],
@@ -16,7 +32,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "**",
+        hostname: "*.ibb.co",
       },
     ],
   },
@@ -29,6 +45,10 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: [
+          {
+            key: "Content-Security-Policy",
+            value: contentSecurityPolicy,
+          },
           {
             key: "X-DNS-Prefetch-Control",
             value: "on",

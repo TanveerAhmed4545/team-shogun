@@ -9,6 +9,7 @@ import { checkRateLimit } from "@/lib/utils/rate-limit";
 import mongoose from "mongoose";
 import access from "@/lib/access.cjs";
 import { pickProjectFields } from "@/lib/permissions";
+import { isSafeLink } from "@/lib/utils/safe-content";
 import { z } from "zod";
 
 const updateSchema = z.object({
@@ -22,6 +23,7 @@ const updateSchema = z.object({
     id: z.string().optional(),
     name: z.string().optional()
   }).optional(),
+  orderSheet: z.string().max(2000).refine(isSafeLink, "That order sheet link is not allowed").optional(),
 }).passthrough();
 
 export const dynamic = "force-dynamic";
@@ -80,7 +82,7 @@ export async function PUT(req, { params }) {
     }
 
     // Rate limiting (max 20 updates per minute per user)
-    const isAllowed = checkRateLimit(`project_update_${session.user.id}`, 20, 60000);
+    const isAllowed = await checkRateLimit(`project_update_${session.user.id}`, 20, 60000);
     if (!isAllowed) {
       return NextResponse.json({ message: "Too many requests, please try again later." }, { status: 429 });
     }
@@ -202,7 +204,8 @@ export async function PUT(req, { params }) {
 
     return NextResponse.json({ project }, { status: 200 });
   } catch (error) {
-    return NextResponse.json({ message: "Failed to update project", error: error.message }, { status: 500 });
+    console.error("Project PUT Error:", error);
+    return NextResponse.json({ message: "Failed to update project" }, { status: 500 });
   }
 }
 
@@ -275,6 +278,6 @@ export async function DELETE(req, { params }) {
     return NextResponse.json({ message: "Project deleted successfully" }, { status: 200 });
   } catch (error) {
     console.error("DELETE PROJECT ERROR:", error);
-    return NextResponse.json({ message: "Internal Server Error", error: error.message }, { status: 500 });
+    return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });
   }
 }

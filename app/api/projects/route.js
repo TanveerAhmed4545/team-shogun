@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import User from "@/models/User";
 import { z } from "zod";
 import { pickProjectFields } from "@/lib/permissions";
+import { isSafeLink } from "@/lib/utils/safe-content";
 
 const projectSchema = z.object({
   clientName: z.string().min(2, "Client name is required").max(100),
@@ -17,6 +18,7 @@ const projectSchema = z.object({
     id: z.string().optional(),
     name: z.string().optional()
   }).optional(),
+  orderSheet: z.string().max(2000).refine(isSafeLink, "That order sheet link is not allowed").optional(),
 }).passthrough();
 
 import { checkRateLimit } from "@/lib/utils/rate-limit";
@@ -60,7 +62,7 @@ export async function POST(req) {
     }
 
     // Rate limiting (max 10 requests per minute per user)
-    const isAllowed = checkRateLimit(`project_create_${session.user.id}`, 10, 60000);
+    const isAllowed = await checkRateLimit(`project_create_${session.user.id}`, 10, 60000);
     if (!isAllowed) {
       return ApiResponse.error("Too many requests, please try again later.", 429);
     }
@@ -88,6 +90,6 @@ export async function POST(req) {
     return ApiResponse.success(project, "Project created successfully", 201);
   } catch (error) {
     console.error("Projects POST Error:", error);
-    return ApiResponse.error("Failed to create project: " + error.message);
+    return ApiResponse.error("Failed to create project");
   }
 }

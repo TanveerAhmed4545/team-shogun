@@ -3,6 +3,7 @@ import { ApiResponse } from "@/lib/utils/api-response";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { pickUserFields } from "@/lib/permissions";
+import { isSafeLink, isUploadedImage } from "@/lib/utils/safe-content";
 import { emitSocketEvent } from "@/lib/socket-emitter";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +73,11 @@ export async function PUT(req, { params }) {
       if (await userService.isNameTaken(name, id)) return ApiResponse.badRequest("That name is already taken");
       data.name = name;
     }
+
+    if ([data.avatar, data.coverPhoto].some((image) => image && !isUploadedImage(image))) {
+      return ApiResponse.badRequest("Please upload the image instead of linking to it");
+    }
+    if (![data.facebook, data.linkedin].every(isSafeLink)) return ApiResponse.badRequest("That link is not allowed");
 
     // If role or status changes, force a logout for the target user
     if (data.role || data.status) {

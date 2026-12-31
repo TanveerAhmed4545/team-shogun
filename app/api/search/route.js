@@ -15,7 +15,7 @@ export async function GET(req) {
     }
 
     // Rate limiting: max 30 searches per minute per user
-    const isAllowed = checkRateLimit(`search_${session.user.id}`, 30, 60000);
+    const isAllowed = await checkRateLimit(`search_${session.user.id}`, 30, 60000);
     if (!isAllowed) {
       return ApiResponse.error("Too many search requests. Please slow down.", 429);
     }

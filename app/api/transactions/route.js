@@ -61,6 +61,7 @@ export async function POST(req) {
 
     return NextResponse.json({ transaction }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ message: "Failed to create transaction", error: error.message }, { status: 500 });
+    console.error("Transaction POST Error:", error);
+    return NextResponse.json({ message: "Failed to create transaction" }, { status: 500 });
   }
 }

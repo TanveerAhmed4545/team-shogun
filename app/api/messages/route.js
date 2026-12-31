@@ -7,12 +7,13 @@ import Project from "@/models/Project";
 import mongoose from "mongoose";
 import { z } from "zod";
 import access from "@/lib/access.cjs";
+import { isUploadedImage } from "@/lib/utils/safe-content";
 
 const messageSchema = z.object({
   projectId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), "Invalid project ID"),
   content: z.string().trim().max(5000).default(""),
   attachments: z
-    .array(z.object({ url: z.url({ protocol: /^https$/ }), name: z.string().max(200), type: z.string().max(100) }))
+    .array(z.object({ url: z.string().refine(isUploadedImage, "Attachments must be uploaded images"), name: z.string().max(200), type: z.string().max(100) }))
     .max(4)
     .default([]),
 }).refine((message) => message.content || message.attachments.length, "Message is empty");
